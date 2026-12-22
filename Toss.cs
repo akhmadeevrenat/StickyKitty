@@ -8,173 +8,191 @@ using System.Windows.Shapes;
 namespace StickyKitty {
 partial class BasketGame {
     bool tossing,charging,flying;
-    double chargeStart,force,wait,gravity;
     int hits,attempts,streak;
-    Point origin;
-    Vector aim;
+    double wait,elapsed,depth,side,basketDepth,basketScale,center,reach;
+    Point origin,pressPoint,drawn;
     Wad ball;
     readonly Canvas markers=new Canvas {IsHitTestVisible=false};
-    readonly Line shaft=new Line {StrokeThickness=6,StrokeEndLineCap=PenLineCap.Round};
-    readonly Ellipse[] dots=new Ellipse[22];
-    readonly TextBlock tally=PanelWindow.T("",18,true);
-    readonly TextBlock help=PanelWindow.T("",15,true);
-    readonly TextBlock power=PanelWindow.T("",18,true);
-    readonly Border meter=new Border {Height=10,CornerRadius=new CornerRadius(5),HorizontalAlignment=HorizontalAlignment.Left};
+    readonly Ellipse[] dots=new Ellipse[26];
+    readonly Ellipse landing=new Ellipse {Width=60,Height=18,StrokeThickness=3};
+    readonly TextBlock tally=PanelWindow.T("",15,true);
+    readonly TextBlock help=PanelWindow.T("",14,true);
+    readonly TextBlock power=PanelWindow.T("",14,true);
+    readonly Border meter=new Border {Height=8,CornerRadius=new CornerRadius(4),HorizontalAlignment=HorizontalAlignment.Left};
+    readonly Line[] bands={new Line(),new Line()};
     void AddVisual(UIElement element,double u,double v,int layer=0) {
         scene.Children.Add(element);Place(element,u,v);Panel.SetZIndex(element,layer);
     }
-    void Sky() {
-        scene.Background=new LinearGradientBrush(Color.FromRgb(43,38,81),Color.FromRgb(119,102,165),90);
-        var rng=new Random(194);
-        for(int i=0;i<94;i++) {
-            double d=1+rng.NextDouble()*4;
-            var star=new Ellipse {Width=d,Height=d,Fill=B("#FFF4D7"),Opacity=.18+rng.NextDouble()*.55};
-            AddVisual(star,rng.NextDouble()*Width,rng.NextDouble()*Height*.83,-9);
-        }
-        var moon=new Ellipse {Width=105,Height=105,Fill=B("#FFE5A1"),Effect=new System.Windows.Media.Effects.DropShadowEffect{
-            BlurRadius=50,ShadowDepth=0,Color=Colors.Gold,Opacity=.38}};
-        AddVisual(moon,Width-190,108,-8);
-        var cat=Note.Kitten(3);cat.Opacity=.8;AddVisual(cat,Width-182,121,-7);
-        for(int i=0;i<12;i++) {
-            double d=Width*.26;
-            AddVisual(new Ellipse {Width=d,Height=160,Fill=B("#9084BD")},(i-1)*Width*.1,Height-100-rng.Next(36),-8);
-        }
-        AddVisual(new Border {Width=Width,Height=68,Background=B("#312C56")},0,Height-68,-5);
-        var title=PanelWindow.T("Бросок в корзину",25,true);title.Foreground=Brushes.White;
-        AddVisual(title,35,25);
-        tally.Foreground=B("#FFE6A0");AddVisual(tally,36,67);
-        help.Foreground=Brushes.White;help.TextAlignment=TextAlignment.Center;help.Width=Width-16;help.TextWrapping=TextWrapping.Wrap;
-        AddVisual(help,8,Height-48);
-        var exit=PanelWindow.Btn("Выход   Esc",Close);exit.Width=124;AddVisual(exit,Width-159,21,30);
-        var baseLine=new Border {Width=216,Height=10,CornerRadius=new CornerRadius(5),Background=B("#4D302651"),Child=meter};
-        AddVisual(baseLine,origin.X-108,origin.Y+50);
-        power.Width=216;power.TextAlignment=TextAlignment.Center;power.Foreground=Brushes.White;
-        AddVisual(power,origin.X-108,origin.Y+65);
+    Border Hud(TextBlock text) {
+        text.Foreground=Brushes.White;text.TextAlignment=TextAlignment.Center;
+        return new Border {Background=B("#F239304A"),CornerRadius=new CornerRadius(16),Padding=new Thickness(17,10,17,10),
+            Child=text,IsHitTestVisible=false};
     }
     void BeginToss() {
         tossing=true;basket.IsHitTestVisible=false;tip.Visibility=Visibility.Collapsed;
-        scene.Cursor=Cursors.Cross;
-        origin=new Point(Math.Max(130,Width*.14),Height-172);
-        gravity=Height*1.65;
-        x=Width*.81-95;y=Height-245;
-        Sky();
-        foreach(var w in papers) {w.View.Visibility=Visibility.Hidden;w.View.IsHitTestVisible=false;}
-        AddVisual(markers,0,0,3);
-        markers.Children.Add(shaft);
-        for(int i=0;i<dots.Length;i++) {
-            var d=10-i*.23;
-            dots[i]=new Ellipse {Width=d,Height=d,Fill=B("#FFF3CA"),Opacity=1-i*.026};
-            markers.Children.Add(dots[i]);
+        origin=new Point(Width*.5,Height*.70);
+        reach=Math.Min(224,Height*.23);
+        var info=Hud(tally);AddVisual(info,24,32,15);
+        var exit=PanelWindow.Btn("Выход   Esc",Close);exit.Width=120;AddVisual(exit,Width-148,30,30);
+        var instructions=Hud(help);instructions.Width=Math.Min(Width-20,620);AddVisual(instructions,(Width-instructions.Width)/2,Height-57,10);
+        foreach(var w in papers) {
+            w.View.Visibility=Visibility.Hidden;w.View.IsHitTestVisible=false;
+            w.View.Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=6,ShadowDepth=3,Opacity=.45};
         }
-        scene.MouseRightButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
-            if(flying || charging || wait>0)return;
-            e.Handled=true;
-            charging=scene.CaptureMouse();chargeStart=clock.Elapsed.TotalSeconds;
-            UpdateAim(e.GetPosition(scene),0);
+        AddVisual(markers,0,0,3);
+        foreach(var band in bands) {
+            band.Stroke=B("#F1CD97");band.StrokeThickness=5;band.StrokeStartLineCap=PenLineCap.Round;
+            band.Effect=new System.Windows.Media.Effects.DropShadowEffect {ShadowDepth=1,BlurRadius=3,Opacity=.7};
+            markers.Children.Add(band);
+        }
+        for(int i=0;i<dots.Length;i++) {
+            double d=11-i*.24;
+            var dot=new Ellipse {Width=d,Height=d,Stroke=B("#AF352845"),StrokeThickness=1.3};
+            dots[i]=dot;markers.Children.Add(dot);
+        }
+        markers.Children.Add(landing);
+        var gauge=new StackPanel {Width=150};
+        gauge.Children.Add(power);
+        gauge.Children.Add(new Border {Width=144,Height=8,Margin=new Thickness(0,6,0,0),CornerRadius=new CornerRadius(4),
+            Background=B("#796A88"),Child=meter});
+        power.Foreground=Brushes.White;power.TextAlignment=TextAlignment.Center;
+        var stat=new Border {Child=gauge,CornerRadius=new CornerRadius(14),Padding=new Thickness(8),Background=B("#F239304A")};
+        markers.Children.Add(stat);
+        Place(stat,Math.Min(Width-171,origin.X+114),origin.Y-25);
+        scene.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
+            if(flying || charging || wait>0 || ball==null || !ball.View.IsMouseOver)return;
+            pressPoint=e.GetPosition(scene);e.Handled=true;
+            charging=scene.CaptureMouse();
+            if(charging)Aim(pressPoint);
         };
-        scene.MouseRightButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+        scene.PreviewMouseMove+=delegate(object sender,MouseEventArgs e) {
+            if(charging)Aim(e.GetPosition(scene));
+        };
+        scene.PreviewMouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
             if(!charging)return;
-            UpdateAim(e.GetPosition(scene),clock.Elapsed.TotalSeconds-chargeStart);
-            Throw();scene.ReleaseMouseCapture();e.Handled=true;
+            Aim(e.GetPosition(scene));Release();scene.ReleaseMouseCapture();e.Handled=true;
         };
-        scene.LostMouseCapture+=delegate {
-            if(charging) {charging=false;markers.Visibility=Visibility.Hidden;power.Text="Прицел";meter.Width=0;}
-        };
+        scene.LostMouseCapture+=delegate {if(charging){charging=false;Ready();}};
+        Target(.5,2.15);
         Ready();
     }
+    void Target(double fraction,double z) {
+        center=Width*fraction;basketDepth=z;
+        basketScale=Math.Min(1.32,3.1/(1+z))*Math.Min(1,Height/690);
+        x=center-95*basketScale;
+        y=Height*(.23+.47/(1+z))-26*basketScale;
+        basket.RenderTransform=new ScaleTransform(basketScale,basketScale);
+        Place(basket,x,y);
+    }
     void Ready() {
-        if(ball!=null)ball.View.Visibility=Visibility.Hidden;
+        if(ball!=null) {ball.View.Visibility=Visibility.Hidden;ball.View.IsHitTestVisible=false;}
         ball=papers[attempts%papers.Count];
         if(contents.Children.Contains(ball.View)) {
             contents.Children.Remove(ball.View);scene.Children.Add(ball.View);Panel.SetZIndex(ball.View,5);
         }
-        ball.View.Visibility=Visibility.Visible;ball.X=origin.X;ball.Y=origin.Y;
-        ball.View.Opacity=1;ball.Scale.ScaleX=ball.Scale.ScaleY=1;
-        Place(ball.View,ball.X-32,ball.Y-30);
-        markers.Visibility=Visibility.Hidden;
-        meter.Width=0;power.Text="Сила броска";
+        ball.View.IsHitTestVisible=true;ball.View.Visibility=Visibility.Visible;
+        ball.View.Opacity=1;ball.Rotation.Angle=0;
+        DrawBall(origin,0);
+        markers.Visibility=Visibility.Hidden;wait=0;
         count.Text="× "+streak;
-        tally.Text="Попадания   "+hits+" / "+attempts+"     •     Серия   "+streak;
-        help.Text="Цельтесь мышью   ·   Удерживайте ПКМ, чтобы выбрать силу   ·   Отпустите для броска";
-        Place(basket,x,y);wait=0;
+        tally.Text="Бросок в корзину    ·    "+hits+" / "+attempts+"    ·    Серия "+streak;
+        help.Text="Зажмите комочек ЛКМ, потяните вниз и отпустите   ·   Esc — выход";
     }
-    static double Wave(double time) {return 1-Math.Abs(1-(time/1.18)%2);}
-    void UpdateAim(Point cursor,double elapsed) {
-        force=Wave(elapsed);
-        double angle=Math.Atan2(origin.Y-cursor.Y,cursor.X-origin.X);
-        angle=Math.Min(1.49,Math.Max(.06,angle));
-        double speed=(.28+1.06*force)*Math.Sqrt(gravity*Width);
-        aim=new Vector(Math.Cos(angle)*speed,-Math.Sin(angle)*speed);
+    void DrawBall(Point p,double z) {
+        ball.Scale.ScaleX=ball.Scale.ScaleY=Math.Min(2.45,Height/326)/(1+z);
+        Place(ball.View,p.X-32,p.Y-30);
+    }
+    // The launch plane is one focal length from the eye. Depth scales both the ball and its displacement.
+    Point Project(double t) {
+        double perspective=1/(1+depth*t);
+        double lift=2.64*t*(1-t);
+        var recoil=(drawn-origin)*Math.Max(0,1-t*8);
+        return new Point(origin.X+side*t*perspective,Height*(.23+(.47-lift)*perspective))+recoil;
+    }
+    bool OnTarget() {
+        var p=Project(1);
+        double dx=(p.X-center)/(68*basketScale);
+        double dy=(p.Y-y-26*basketScale)/(17*basketScale);
+        return dx*dx+dy*dy<=1;
+    }
+    void Aim(Point p) {
+        var delta=p-pressPoint;
+        double pull=Math.Max(0,Math.Min(1,delta.Y/reach));
+        double lateral=Clamp(delta.X/reach,.88);
+        depth=pull*3.9;
+        side=-lateral*Width*1.23;
+        drawn=origin+new Vector(lateral*reach*.68,pull*reach*.57);
+        DrawBall(drawn,0);ball.Rotation.Angle=lateral*33;
         markers.Visibility=Visibility.Visible;
-        var tint=B(force<.46?"#A3F1DB":force<.82?"#FFE591":"#FFA4A1");
-        meter.Width=216*force;meter.Background=shaft.Stroke=tint;
-        power.Text=Math.Round(force*100)+" %";
-        var end=origin+aim*((48+force*155)/speed);
-        shaft.X1=origin.X;shaft.Y1=origin.Y;shaft.X2=end.X;shaft.Y2=end.Y;
-        double duration=(-aim.Y+Math.Sqrt(aim.Y*aim.Y+2*gravity*(Height-99-origin.Y)))/gravity;
+        bool hit=OnTarget();
+        Brush color=B(hit?"#88F3BE":"#FFD477");
+        for(int i=0;i<2;i++) {
+            bands[i].X1=origin.X+(i==0?-101:101);bands[i].Y1=origin.Y;
+            bands[i].X2=drawn.X;bands[i].Y2=drawn.Y;
+        }
         for(int i=0;i<dots.Length;i++) {
-            double t=duration*(i+1)/dots.Length;
-            var p=origin+aim*t+new Vector(0,.5*gravity*t*t);
-            Place(dots[i],p.X-4,p.Y-4);
+            var dot=dots[i];var point=Project((i+1.0)/(dots.Length+1));
+            dot.Fill=color;Place(dot,point.X-dot.Width/2,point.Y-dot.Height/2);
         }
+        var end=Project(1);
+        landing.Stroke=color;landing.Fill=B(hit?"#685DF4BB":"#65F9B148");
+        landing.Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=5,ShadowDepth=0,Opacity=.65};
+        Place(landing,end.X-30,end.Y-9);
+        power.Text="Сила   "+Math.Round(100*pull)+" %";meter.Width=pull*144;meter.Background=color;
+        help.Text=hit?"В цель! Отпустите ЛКМ": "Тяните в сторону, противоположную броску   ·   Зелёное кольцо — попадание";
     }
-    void Throw() {
-        charging=false;flying=true;attempts++;
-        markers.Visibility=Visibility.Hidden;
-        ball.VX=aim.X;ball.VY=aim.Y;ball.Age=0;help.Text="В полёте…";
-    }
-    void Result(bool hit) {
-        flying=false;wait=.95;
-        if(hit) {
-            hits++;streak++;combo=streak;Burst();
-            ball.Scale.ScaleX=ball.Scale.ScaleY=.58;
-            ball.View.Opacity=.78;
-            help.Text=streak>1?"Отличная серия!   ×"+streak:"Точно в корзину!";
-        } else {streak=0;help.Text="Мимо! Попробуйте ещё раз.";}
-        tally.Text="Попадания   "+hits+" / "+attempts+"     •     Серия   "+streak;
-        count.Text="× "+streak;
-    }
-    void Flight(double dt) {
-        double oldY=ball.Y;
-        ball.Age+=dt;
-        ball.X+=ball.VX*dt;ball.Y+=ball.VY*dt+.5*gravity*dt*dt;ball.VY+=gravity*dt;
-        ball.Rotation.Angle+=dt*ball.VX*.4;
-        if(ball.X>Width-30 || ball.X<30) {
-            ball.X=Math.Max(30,Math.Min(Width-30,ball.X));ball.VX*=-.7;
-        }
-        if(ball.Y<30) {ball.Y=30;ball.VY=Math.Abs(ball.VY)*.7;}
-        if(oldY<y+27 && ball.Y>=y+27 && ball.VY>0 && ball.X>x+20 && ball.X<x+170) {
-            ball.Y=y+43;Result(true);
-        } else if(ball.Y>Height-98 || ball.Age>5) {ball.Y=Height-98;Result(false);}
-        Place(ball.View,ball.X-32,ball.Y-30);
+    void Release() {
+        charging=false;
+        if(depth<.23){Ready();return;}
+        attempts++;flying=true;elapsed=0;ball.View.IsHitTestVisible=false;
+        markers.Visibility=Visibility.Hidden;help.Text="В полёте…";
     }
     void TossFrame(double now,double dt) {
-        if(charging)UpdateAim(Mouse.GetPosition(scene),now-chargeStart);
         if(wait>0) {
             wait-=dt;
             if(wait<=0) {
-                if(streak>0) {x=Width*(.58+random.NextDouble()*.26)-95;y=Height-235-random.NextDouble()*Height*.15;}
+                if(streak>0)Target(.25+random.NextDouble()*.5,1.6+random.NextDouble()*1.65);
                 Ready();
             }
         }
-        while(flying && dt>0) {double h=Math.Min(dt,1.0/120);Flight(h);dt-=h;}
+        if(!flying)return;
+        elapsed+=dt;
+        double t=elapsed/(.62+.14*depth);
+        bool hit=OnTarget();
+        var point=Project(t);
+        if(hit && t>=1) {
+            point.Y+=Math.Min(38,(t-1)*240)*basketScale;
+            ball.View.Opacity=Math.Max(0,1-(t-1)*7);
+        }
+        DrawBall(point,depth*t);
+        ball.Rotation.Angle=420*t;
+        if(t<(hit?1.15:1.42) && point.Y<Height+45)return;
+        flying=false;wait=.87;ball.View.Visibility=Visibility.Hidden;
+        if(hit) {
+            hits++;streak++;combo=streak;Burst();
+            help.Text=streak>1?"Отличная серия!   ×"+streak:"Точно в корзину!";
+        } else {streak=0;help.Text="Мимо! Попробуйте ещё раз.";}
+        count.Text="× "+streak;
+        tally.Text="Бросок в корзину    ·    "+hits+" / "+attempts+"    ·    Серия "+streak;
     }
     public bool CheckToss() {
-        double t=Math.Sqrt(Width/gravity)*.85;
-        double vx=(x+95-origin.X)/t,vy=(y+27-origin.Y)/t-.5*gravity*t;
-        var v=new Vector(vx,vy);
-        double powerNeeded=(v.Length/Math.Sqrt(gravity*Width)-.28)/1.06;
-        UpdateAim(origin+v,1.18*powerNeeded);
+        pressPoint=origin;drawn=origin;
+        Aim(origin);Release();
+        if(attempts!=0 || flying)return false;
+        Target(.67,2.15);
+        Aim(origin+new Vector(-.17*(1+basketDepth)*reach/1.23,basketDepth*reach/3.9));
         UpdateLayout();
         var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Width,(int)Height,96,96,PixelFormats.Pbgra32);
         bmp.Render(scene);
         var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
-        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.TransformedBitmap(bmp,new ScaleTransform(850/Width,850/Width))));
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.TransformedBitmap(bmp,new ScaleTransform(980/Width,980/Width))));
         using(var output=System.IO.File.Create("toss.png"))png.Save(output);
-        Throw();TossFrame(0,3);
+        Release();TossFrame(0,.5);
+        if(!flying || ball.Scale.ScaleX>=2.45)return false;
+        TossFrame(0,.95);
         bool hit=hits==1 && attempts==1 && streak==1;
-        Ready();UpdateAim(origin+new Vector(1,0),0);Throw();TossFrame(0,4);
-        return hit && attempts==2 && hits==1 && streak==0 && Wave(1.18)==1 && Wave(2.36)==0;
+        Ready();Aim(origin+new Vector(0,reach*.2));Release();TossFrame(0,1.5);
+        return hit && attempts==2 && hits==1 && streak==0;
     }
 }
 }

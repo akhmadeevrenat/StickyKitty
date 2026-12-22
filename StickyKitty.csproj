@@ -13,7 +13,7 @@
   <ItemGroup>
     <Reference Include="System"/>
     <Reference Include="System.Web.Extensions"/>
-    <Compile Include="Shortcuts.cs"/><Compile Include="Toss.cs"/><Compile Include="Updates.cs"/><Compile Include="Catches.cs"/>
+    <Compile Include="Shortcuts.cs"/><Compile Include="Toss.cs"/><Compile Include="Kitty.cs"/><Compile Include="PetEditor.cs"/><Compile Include="Updates.cs"/><Compile Include="Catches.cs"/>
     <EmbeddedResource Include="Changes.txt"><LogicalName>Changes.txt</LogicalName></EmbeddedResource>
     <Reference Include="System.Core"/>
     <Reference Include="System.Drawing"/>

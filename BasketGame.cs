@@ -131,7 +131,7 @@ partial class BasketGame:Window {
         } catch(Exception ex) {Pop.Alert(ex.Message);}
     }
     public BasketGame(string[] items,Action<string> onRestore,Rect? screen=null,bool toss=false) {
-        restore=onRestore;
+        restore=onRestore;SetResourceReference(IconProperty,"PetIcon");
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;
         ResizeMode=ResizeMode.NoResize;Topmost=true;ShowInTaskbar=false;Title="Sticky Kitty • Бумажный дождь";
         var area=screen??SystemParameters.WorkArea;
@@ -151,9 +151,8 @@ partial class BasketGame:Window {
         basket.Children.Add(mesh);
         basket.Children.Add(Path("M29 37 L45 138 M51 41 L61 140 M74 44 L78 142 M116 44 L112 142 M139 41 L129 140 M161 37 L145 138 M17 68 Q95 92 173 68 M23 103 Q95 126 167 103",null,"#82FFF9FF",3));
         basket.Children.Add(Path("M11 25 Q95 51 179 25 C190 22 190 37 180 39 Q95 65 10 39 C0 36 0 22 11 25Z","#E6DAFF",outline,3));
-        basket.Children.Add(Path("M59 93 L60 62 80 74 Q95 70 110 74 L130 62 131 93 C140 131 50 131 59 93Z","#FFE59B",outline,3));
-        basket.Children.Add(Path("M77 92 v4 M113 92 v4 M88 100 Q91 106 95 100 Q99 106 102 100",null,outline,3.5));
-        basket.Children.Add(Path("M67 101 h9 M114 101 h9",null,"#F5A08E",4));
+        var mascot=Note.Kitten(2);mascot.Width=78;mascot.Height=65;
+        Place(mascot,56,55);basket.Children.Add(mascot);
         count.Width=90;count.TextAlignment=TextAlignment.Center;Place(count,50,122);basket.Children.Add(count);
         var text=PanelWindow.T((items.Length==0?"Пробные бумажки  ·  ":"")+"Потряси и лови!   Клик — собрать   ·   Esc — выход",13,true);
         text.Foreground=Brushes.White;tip.Child=text;tip.IsHitTestVisible=false;scene.Children.Add(tip);

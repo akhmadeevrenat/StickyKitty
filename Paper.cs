@@ -59,7 +59,7 @@ partial class Note {
             Margin=new Thickness(1,0,1,3),IsHitTestVisible=false};
         if(Serial%2!=0) fold.LayoutTransform=new ScaleTransform(-1,1);
         paper.Children.Add(fold);
-        var kitten=Kitten(cat);
+        var kitten=Kitten(cat);kitten.Opacity=.32;
         kitten.HorizontalAlignment=Serial%3==2?HorizontalAlignment.Left:HorizontalAlignment.Right;
         kitten.VerticalAlignment=VerticalAlignment.Bottom;
         kitten.Margin=new Thickness(19,0,19,34);
@@ -67,16 +67,6 @@ partial class Note {
         paper.Children.Add(new Border {Height=1,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(13,43,13,0),Background=Ink("#36393042")});
     }
     static Color InkColor(string s) {return (Color)ColorConverter.ConvertFromString(s);}
-    public static Shape Kitten(int pose) {
-        string[] poses={
-            "M24 27 L22 10 35 18 Q45 15 54 18 L66 9 65 29 Q71 43 58 48 C69 58 66 75 60 78 L28 78 Q17 70 29 48 Q17 42 24 27 M29 48 Q41 53 58 48 M62 74 C94 80 92 51 81 56 C74 60 88 67 68 68 M34 67 L34 77 M45 65 L45 77 M53 67 L53 77 M33 32 l0 2 M55 32 l0 2 M40 37 q3 4 5 0 q2 4 5 0 M26 35 l-13 -3 M26 39 l-13 3 M63 35 l12 -3 M63 39 l13 3",
-            "M15 48 Q9 31 27 20 C59 0 95 23 86 54 Q80 73 46 66 C31 63 41 51 52 54 C81 60 77 30 60 30 M16 47 L13 28 27 35 41 33 52 24 52 44 Q60 61 37 63 Q10 67 16 47 M20 48 q4 5 8 0 M38 47 q4 5 8 0 M31 53 l3 1 M7 10 h9 l-9 10 h10 M24 1 h6 l-6 7 h7",
-            "M9 68 H95 M20 67 Q11 56 21 35 L19 15 36 25 Q49 21 60 25 L77 13 75 37 Q86 54 77 67 M28 67 C27 54 43 57 42 68 C42 81 28 80 28 67 M59 67 C56 54 74 56 73 68 C73 80 59 82 59 67 M32 42 l0 3 M65 42 l0 3 M44 48 q4 5 6 0 q2 5 6 0 M8 43 l17 4 M10 55 l14 -3 M74 47 l16 -4 M75 52 l16 3",
-            "M34 77 Q25 65 36 48 Q21 41 27 24 L26 10 38 16 Q47 12 58 16 L69 6 70 27 Q75 40 61 48 Q76 66 66 77 Z M37 48 Q49 52 61 48 M65 76 C98 76 79 45 92 42 M33 60 C22 62 11 56 12 43 C12 34 23 33 23 44 Q23 52 32 49 M35 30 q4 -5 8 0 M54 30 q4 -5 8 0 M44 35 q4 5 6 0 q2 5 6 0 M47 66 v10 M10 19 C-2 11 4 3 10 9 C17 2 22 12 10 19 Z"};
-        return new Shape {Data=Geometry.Parse(poses[pose]),Stroke=Ink("#44374A"),StrokeThickness=2.3,
-            StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-            Opacity=.23,IsHitTestVisible=false,Stretch=Stretch.Uniform,Width=92,Height=79};
-    }
     public void ChooseGroup(App app,Button button) {
 
         var menu=new Pop("Группы");

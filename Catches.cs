@@ -45,7 +45,7 @@ partial class BasketGame {
         var zoom=new ScaleTransform();
         box.RenderTransform=zoom;
         Panel.SetZIndex(box,20);scene.Children.Add(box);box.Measure(new Size(Width,Height));
-        double center=x+95,baseY=y<95?y+177:y-49;
+        double center=tossing?this.center:x+95,baseY=y<95?y+177:y-49;
         Place(box,center-box.DesiredSize.Width/2,baseY);
         var pop=new DoubleAnimation(.58,1,App.Duration(340)){EasingFunction=new BackEase {Amplitude=.65,EasingMode=EasingMode.EaseOut}};
         zoom.BeginAnimation(ScaleTransform.ScaleXProperty,pop);zoom.BeginAnimation(ScaleTransform.ScaleYProperty,pop);

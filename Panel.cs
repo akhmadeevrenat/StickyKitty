@@ -35,7 +35,7 @@ partial class PanelWindow:Window {
         return button;
     }
     public PanelWindow(App owner) {
-        app=owner;
+        app=owner;SetResourceReference(IconProperty,"PetIcon");
         Title="Sticky Kitty   •   Настройки и корзина";
         Width=514;Height=Math.Min(735,SystemParameters.WorkArea.Height-16);
         MinWidth=460;MinHeight=400;WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -49,10 +49,10 @@ partial class PanelWindow:Window {
         title.Children.Add(T("Sticky Kitty",27,true));
         title.Children.Add(T("Заметки на краю экрана",13));
         hero.Children.Add(title);DockPanel.SetDock(hero,Dock.Top);root.Children.Add(hero);
-        var tabs=new UniformGrid {Columns=3,Margin=new Thickness(0,0,0,9)};
+        var tabs=new UniformGrid {Columns=4,Margin=new Thickness(0,0,0,9)};
         settings=Btn("Настройки",Settings);bin=Btn("Корзина",ShowBin);
         keysTab=Btn("Клавиши",KeySettings);
-        tabs.Children.Add(settings);tabs.Children.Add(keysTab);tabs.Children.Add(bin);
+        petTab=Btn("Котик",EditPet);tabs.Children.Add(settings);tabs.Children.Add(petTab);tabs.Children.Add(keysTab);tabs.Children.Add(bin);
         DockPanel.SetDock(tabs,Dock.Top);root.Children.Add(tabs);
         var bar=new UniformGrid {Columns=4,Margin=new Thickness(0,7,0,0)};
         bar.Children.Add(Btn("＋ Заметка",delegate {app.Quick(1);}));
@@ -64,11 +64,11 @@ partial class PanelWindow:Window {
         PreviewKeyDown+=delegate(object s,KeyEventArgs e){if(e.Key==Key.Escape)Close();};
     }
     void SelectTab(bool trash) {
-        keysTab.Background=B("#ECE9E4");
+        petTab.Background=keysTab.Background=B("#ECE9E4");
         Trash=trash; body.Children.Clear();scroll.ScrollToTop();
         settings.Background=B(trash?"#ECE9E4":"#DCD0FA");
         bin.Background=B(trash?"#DCD0FA":"#ECE9E4");
-        bin.Content="Корзина   "+app.Items.Length+" / 10";
+        bin.Content="Корзина";
     }
     StackPanel Card() {
         var panel=new StackPanel();
@@ -152,7 +152,7 @@ partial class PanelWindow:Window {
             var cat=Note.Kitten(1);cat.Opacity=.6;cat.Margin=new Thickness(0,65,0,15);body.Children.Add(cat);
             var empty=T("В корзине пока пусто",18,true);empty.TextAlignment=TextAlignment.Center;body.Children.Add(empty);
         }
-        var info=T("Здесь хранятся последние 10 удалённых заметок.",13);
+        var info=T("В корзине  ·  "+items.Length+" из 10",15,true);
         info.Margin=new Thickness(7,6,0,12);body.Children.Add(info);
         foreach(string file in items) {
             string path=file;

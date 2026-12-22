@@ -10,7 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyProduct("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyDescription("Sticky Kitty — заметки на краю экрана")]
@@ -44,7 +44,7 @@ partial class App : Application {
                 if(test) File.WriteAllText("test-error.log",e.ToString());
                 else Pop.Alert(e.Message,"Sticky Kitty");
                 return 1;
-            } finally { if(app.tray!=null) app.tray.Dispose(); }
+            } finally { if(app.tray!=null) app.tray.Dispose();if(app.petIcon!=null)app.petIcon.Dispose(); }
         }
     }
     static void WaitForLayout(int ms) {
@@ -56,7 +56,7 @@ partial class App : Application {
     void Start(bool test) {
         Directory.CreateDirectory(dir);
         bool firstUse=!Directory.Exists(Bin);
-        LoadPreferences();
+        LoadPreferences();LoadPet();
         foreach(string path in Directory.GetFiles(dir,"*.txt").OrderBy(x=>x))
             notes.Add(new Note(this,path,notes.Count==0?0:notes.Max(x=>x.Serial)+1));
         if(firstUse && notes.Count==0) for(int i=0;i<3;i++) Create();
@@ -131,7 +131,7 @@ partial class App : Application {
         tray.MouseUp+=TrayClick;
         Hotkeys();
         if(AutoUpdates)Dispatcher.BeginInvoke(new Action(delegate {CheckUpdates(false);}));
-        tray.DoubleClick+=delegate { Toggle(); };
+        ApplyPet(Pet,false);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=delegate { Dispatcher.BeginInvoke(new Action(RefreshScreens)); };
         SessionEnding+=delegate { foreach(var n in notes) n.Save(); };
     }
@@ -208,7 +208,7 @@ partial class Note : Window {
             Margin=new Thickness(2,0,2,0),Background=Brushes.Transparent,FontSize=14,Foreground=Ink("#40364A"),Width=28,Height=28,Cursor=Cursors.Hand,Focusable=false};
     }
     public Note(App app,string path,int index) {
-        FileName=path;
+        SetResourceReference(IconProperty,"PetIcon");FileName=path;
         ReadStyle(index);
         WindowStyle=WindowStyle.None;
         AllowsTransparency=true;
@@ -455,4 +455,3 @@ partial class Note : Window {
     public void DisposeNote() { closing=true; write.Stop(); StopHover(); dirty=false; Close(); }
 }
 }
-

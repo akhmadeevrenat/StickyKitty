@@ -129,6 +129,16 @@ partial class App {
         var ui=new PanelWindow(this);
         ui.Settings();ui.Show();ui.UpdateLayout();
         Snapshot(ui,"preferences.png");
+        ui.EditPet();ui.UpdateLayout();Snapshot(ui,"kitty.png");
+        var custom=Kitty.Parse("2|5|#FFFFFF|#DB8E48|#655652");
+        ApplyPet(custom,true);Pet=new Kitty();LoadPet();
+        ok &= Pet.Code==custom.Code;
+        File.Delete(PetFile);
+        foreach(int breed in Enumerable.Range(0,6))foreach(int pattern in Enumerable.Range(0,6)) {
+            var art=new Kitty {Breed=breed,Pattern=pattern};
+            ok &= art.Art(false).Width>120 && art.Art(true).Width>60;
+        }
+        var trayTest=MakeTrayMenu();trayTest.Show();trayTest.UpdateLayout();Snapshot(trayTest,"tray.png");trayTest.Close();
         ui.KeySettings();ui.UpdateLayout();Snapshot(ui,"hotkeys.png");
         ui.ShowBin();ui.UpdateLayout();Snapshot(ui,"basket.png");
         ui.Close();

@@ -32,6 +32,7 @@ sealed class LoosePaper : Window {
         sheet.RenderTransform=group;
         sheet.Background=Note.Paint(tint);
         sheet.Effect=new System.Windows.Media.Effects.DropShadowEffect {Opacity=.35,BlurRadius=13,ShadowDepth=6};
+        var kitty=Note.Kitten(1);kitty.Opacity=.32;Canvas.SetLeft(kitty,115);Canvas.SetTop(kitty,105);sheet.Children.Add(kitty);
         var label=new TextBlock {Text=text,Width=190,Height=158,TextWrapping=TextWrapping.Wrap,
             TextTrimming=TextTrimming.CharacterEllipsis,FontSize=15,Foreground=Brushes.SaddleBrown};
         Canvas.SetLeft(label,15); Canvas.SetTop(label,17); sheet.Children.Add(label);
@@ -137,7 +138,3 @@ sealed class LoosePaper : Window {
     }
 }
 }
-
-
-
-
