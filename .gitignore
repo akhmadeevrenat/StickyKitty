@@ -1,0 +1,16 @@
+/bin/
+/obj/
+/release/
+/.vs/
+/*.png
+!/Ball.png
+*.zip
+*.log
+*.pdb
+*.user
+*.suo
+*.tmp
+*.txt
+*.style
+preferences.ini
+Trash/
