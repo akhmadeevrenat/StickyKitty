@@ -85,22 +85,10 @@ class Pop:Window {
     }
 }
 partial class App {
-    Pop trayMenu;
-    Pop MakeMenu() {
-        var menu=new Pop("Sticky Kitty",358);
-        menu.Row("＋  Новая заметка","Ctrl + Alt + N",Add,"#FFEBAC");
-        menu.Row(hidden?"Показать заметки":"Скрыть заметки","Ctrl + Alt + H",Toggle);
-        menu.Row("Настройки","Ctrl + Alt + Shift + S",delegate {Panel(false);},"#E8DEF9");
-        menu.Row("Корзина  ·  "+Items.Length+" / 10","Ctrl + Alt + B",delegate {Panel(true);});
-        menu.Row("Удалить все…","Ctrl + Alt + Shift + D",ClearNotes,"#FFE3E4");
-        menu.Row("Что нового","v"+VersionName,delegate {Pop.Alert(News);});
-        menu.Row("Выйти","",delegate {if(notes.All(n=>n.Save()))Shutdown();});
-        return menu;
-    }
     void TrayClick(object sender,Forms.MouseEventArgs args) {
-        if(args.Button!=Forms.MouseButtons.Right) return;
-        if(trayMenu!=null && trayMenu.IsVisible) trayMenu.Close();
-        trayMenu=MakeMenu();trayMenu.AtCursor();
+        if(args.Button!=Forms.MouseButtons.Right)return;
+        if(panel==null)Panel(false);
+        else {panel.Show();panel.WindowState=WindowState.Normal;panel.Activate();}
     }
 }
 }

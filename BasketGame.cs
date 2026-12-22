@@ -11,9 +11,9 @@ using Shape=System.Windows.Shapes.Path;
 namespace StickyKitty {
 partial class App {
     BasketGame game;
-    public void Play() {
-        if(game!=null) {game.Activate();return;}
-        game=new BasketGame(Items,Restore,UnderMouse().Area);
+    public void Play(bool toss=false) {
+        if(game!=null)game.Close();
+        game=new BasketGame(Items,Restore,UnderMouse().Area,toss);
         game.Closed+=delegate {
             if(actions.Remove(27)) UnregisterHotKey(source.Handle,27);
             game=null;
@@ -130,7 +130,7 @@ partial class BasketGame:Window {
             RenderScene();
         } catch(Exception ex) {Pop.Alert(ex.Message);}
     }
-    public BasketGame(string[] items,Action<string> onRestore,Rect? screen=null) {
+    public BasketGame(string[] items,Action<string> onRestore,Rect? screen=null,bool toss=false) {
         restore=onRestore;
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;
         ResizeMode=ResizeMode.NoResize;Topmost=true;ShowInTaskbar=false;Title="Sticky Kitty • Бумажный дождь";
@@ -173,13 +173,13 @@ partial class BasketGame:Window {
             if(!basket.IsMouseCaptured)return;
             var p=e.GetPosition(scene);
             double nx=p.X-grip.X,ny=p.Y-grip.Y;
-            if(ny+156>Height && ny+156<Height+45)ny=Height-156;
-            if(MoveBasket(nx,ny,clock.Elapsed.TotalSeconds))Close();
+            MoveBasket(nx,ny,clock.Elapsed.TotalSeconds);
         };
         basket.MouseLeftButtonUp+=delegate {basket.ReleaseMouseCapture();};
         PreviewKeyDown+=delegate(object s,KeyEventArgs e){if(e.Key==Key.Escape) Close();};
         Closed+=delegate {if(held!=null)FinishDrag(press,true);basket.ReleaseMouseCapture();CompositionTarget.Rendering-=Tick;};
         RenderScene();
+        if(toss) {Title="Sticky Kitty • Бросок в корзину";BeginToss();}
         Loaded+=delegate {previous=clock.Elapsed.TotalSeconds;CompositionTarget.Rendering+=Tick;};
     }
     void MakePaper(int i,int serial,string file) {
@@ -195,8 +195,9 @@ partial class BasketGame:Window {
         w.View.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){Grab(w,e);};
         contents.Children.Add(w.View);papers.Add(w);
     }
-    bool MoveBasket(double nx,double ny,double now) {
-        if(nx<0 || ny<0 || nx+190>Width || ny+156>Height) return true;
+    void MoveBasket(double nx,double ny,double now) {
+        nx=Math.Max(0,Math.Min(Width-190,nx));
+        ny=Math.Max(0,Math.Min(Height-156,ny));
         awakeUntil=now+4;
         double dx=nx-x,dy=ny-y;x=nx;y=ny;
         Scoop(nx-dx,ny-dy);
@@ -206,7 +207,7 @@ partial class BasketGame:Window {
         }
         tilt=Clamp(tilt+dx*.21,13);
         double d=Math.Abs(dx)>=Math.Abs(dy)?dx:dy;
-        if(Math.Abs(d)<1) return false;
+        if(Math.Abs(d)<1) return;
         int sign=Math.Sign(d);
         if(sign!=direction || now-turnAt>.42) {
             if(travel>=42 && now-turnAt<=.42) lastTurn=now;
@@ -217,7 +218,6 @@ partial class BasketGame:Window {
         if(travel>=38 && lastTurn>=0 && now-lastTurn<.32) {
             Spill(-Math.Sign(dx));lastTurn=-1;
         }
-        return false;
     }
     static double Clamp(double n,double max) {return Math.Max(-max,Math.Min(n,max));}
     void Spill(int side) {
@@ -324,6 +324,7 @@ partial class BasketGame:Window {
     }
     void Tick(object sender,EventArgs args) {
         double now=clock.Elapsed.TotalSeconds,dt=Math.Min(.06,now-previous);previous=now;
+        if(tossing) {TossFrame(now,dt);return;}
         if(now>6)tip.Visibility=Visibility.Hidden;
         if(reading!=null && !moving) AdvancePage(dt,held==reading || reading.View.IsMouseOver || page.IsMouseOver || page.IsMouseCaptureWithin);
         if(now>awakeUntil && !basket.IsMouseCaptured) return;
@@ -353,10 +354,11 @@ partial class BasketGame:Window {
             if(!inside && Crosses(w,prevX,prevY,x,y)) {Catch(w,true);continue;}
             double left=inside?26+w.Y*.14:31,right=inside?190-left:Width-31;
             double floor=inside?124:Height-30;
-            if(w.X<left || w.X>right) {w.X=Math.Min(right,Math.Max(left,w.X));w.VX*=-.54;}
-            if(w.Y<23) {w.Y=23;w.VY=Math.Abs(w.VY)*.42;}
+            if(w.X<left || w.X>right) {w.X=Math.Min(right,Math.Max(left,w.X));w.VX=(w.X==left?1:-1)*Math.Abs(w.VX)*(inside?.54:.78);}
+            double roof=inside?23:30;
+            if(w.Y<roof) {w.Y=roof;w.VY=Math.Abs(w.VY)*(inside?.42:.76);}
             if(w.Y>floor) {
-                w.Y=floor;w.VY=w.VY<72?0:-w.VY*.43;
+                w.Y=floor;w.VY=w.VY<78?0:-w.VY*(inside?.43:.56);
                 w.VX*=Math.Exp(-dt*6);w.Spin=w.VX*1.7;
                 if(Math.Abs(w.VX)<2) w.VX=w.Spin=0;
             }
@@ -403,6 +405,20 @@ partial class BasketGame:Window {
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using(var output=System.IO.File.Create("basket-preview.png")) enc.Save(output);
     }
+    bool CheckEdges() {
+        MoveBasket(-300,-120,12);
+        if(x!=0 || y!=0)return false;
+        MoveBasket(Width+300,Height+130,14);
+        if(x!=Width-190 || y!=Height-156)return false;
+        Spill(1);
+        var test=papers.First(p=>p.State==Mode.Free);
+        test.X=31;test.Y=30;test.VX=-300;test.VY=-251;
+        Step(.008);
+        if(test.VX<=0 || test.VY<=0)return false;
+        test.X=Width-31;test.Y=Height-30;test.VX=300;test.VY=211;
+        Step(.008);
+        return test.VX<0 && test.VY<0;
+    }
     public bool Check() {
         double start=x;
         MoveBasket(start+80,y,.1);MoveBasket(start-30,y,.2);
@@ -434,7 +450,7 @@ partial class BasketGame:Window {
         bool unfolded=progress==1 && guide.Visibility==Visibility.Visible;
         FinishDrag(new Point(Width/2,0),false);
         return CheckCatches() && safe && unfolded && !papers.Contains(test) && !System.IO.File.Exists(file)
-            && shown && reading==null && landed && returned && MoveBasket(-1,y,1);
+            && shown && reading==null && landed && returned && CheckEdges();
     }
 }
 }

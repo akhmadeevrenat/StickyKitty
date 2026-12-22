@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 namespace StickyKitty {
-class PanelWindow:Window {
+partial class PanelWindow:Window {
     readonly App app;
     readonly StackPanel body=new StackPanel();
     readonly ScrollViewer scroll=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -49,14 +49,22 @@ class PanelWindow:Window {
         title.Children.Add(T("Sticky Kitty",27,true));
         title.Children.Add(T("Заметки на краю экрана",13));
         hero.Children.Add(title);DockPanel.SetDock(hero,Dock.Top);root.Children.Add(hero);
-        var tabs=new UniformGrid {Columns=2,Margin=new Thickness(0,0,0,9)};
+        var tabs=new UniformGrid {Columns=3,Margin=new Thickness(0,0,0,9)};
         settings=Btn("Настройки",Settings);bin=Btn("Корзина",ShowBin);
-        tabs.Children.Add(settings);tabs.Children.Add(bin);
+        keysTab=Btn("Клавиши",KeySettings);
+        tabs.Children.Add(settings);tabs.Children.Add(keysTab);tabs.Children.Add(bin);
         DockPanel.SetDock(tabs,Dock.Top);root.Children.Add(tabs);
+        var bar=new UniformGrid {Columns=4,Margin=new Thickness(0,7,0,0)};
+        bar.Children.Add(Btn("＋ Заметка",delegate {app.Quick(1);}));
+        bar.Children.Add(Btn("Видимость",delegate {app.Quick(0);}));
+        var remove=Btn("Удалить все…",delegate {app.Quick(4);});remove.Background=B("#FFE3E4");
+        bar.Children.Add(remove);bar.Children.Add(Btn("Выйти",app.Quit));
+        DockPanel.SetDock(bar,Dock.Bottom);root.Children.Add(bar);
         root.Children.Add(scroll);scroll.Content=body;
         PreviewKeyDown+=delegate(object s,KeyEventArgs e){if(e.Key==Key.Escape)Close();};
     }
     void SelectTab(bool trash) {
+        keysTab.Background=B("#ECE9E4");
         Trash=trash; body.Children.Clear();scroll.ScrollToTop();
         settings.Background=B(trash?"#ECE9E4":"#DCD0FA");
         bin.Background=B(trash?"#DCD0FA":"#ECE9E4");
@@ -128,14 +136,6 @@ class PanelWindow:Window {
         tools.Children.Add(Btn("Что нового",delegate {Pop.Alert(App.News,"Sticky Kitty");}));
         tools.Children.Add(Btn("Проверить обновления",delegate {app.CheckUpdates(true);}));
         version.Children.Add(tools);
-        var keys=Card();keys.Children.Add(T("Горячие клавиши",17,true));
-        string[] titles={"Скрыть или показать","Создать заметку","Открыть корзину","Настройки","Удалить все…"};
-        string[] shortcuts={"H","N","B","Shift + S","Shift + D"};
-        for(int i=0;i<5;i++) {
-            var row=new DockPanel {Margin=new Thickness(0,5,0,2)};
-            var key=T("Ctrl + Alt + "+shortcuts[i],13,true);DockPanel.SetDock(key,Dock.Right);
-            row.Children.Add(key);row.Children.Add(T(titles[i],13));keys.Children.Add(row);
-        }
     }
     public void ShowBin() {
         SelectTab(true);
@@ -143,8 +143,11 @@ class PanelWindow:Window {
         var play=Btn("Потрясти корзину",delegate {Close();app.Play();});
         var badge=new StackPanel {Orientation=Orientation.Horizontal};
         var kitten=Note.Kitten(3);kitten.Width=32;kitten.Height=27;kitten.Opacity=.92;
-        badge.Children.Add(kitten);badge.Children.Add(T("   Потрясти корзину",14,true));play.Content=badge;
-        play.Background=B("#FFE7A2");body.Children.Add(play);
+        badge.Children.Add(kitten);badge.Children.Add(T("   Бумажный дождь",14,true));play.Content=badge;
+        play.Background=B("#FFE7A2");var games=new UniformGrid {Columns=2};
+        games.Children.Add(play);
+        var toss=Btn("Бросок в корзину",delegate {Close();app.Play(true);});
+        toss.Background=B("#C5ECD9");games.Children.Add(toss);body.Children.Add(games);
         if(items.Length==0) {
             var cat=Note.Kitten(1);cat.Opacity=.6;cat.Margin=new Thickness(0,65,0,15);body.Children.Add(cat);
             var empty=T("В корзине пока пусто",18,true);empty.TextAlignment=TextAlignment.Center;body.Children.Add(empty);
@@ -176,4 +179,3 @@ class PanelWindow:Window {
     }
 }
 }
-

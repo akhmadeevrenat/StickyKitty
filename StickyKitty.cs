@@ -10,7 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyProduct("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyDescription("Sticky Kitty — заметки на краю экрана")]
@@ -238,7 +238,7 @@ partial class Note : Window {
         number.FontWeight=FontWeights.SemiBold;
         number.TextTrimming=TextTrimming.CharacterEllipsis;
         head.Children.Add(number);
-        var plus=Tool("\uE710","Добавить заметку (Ctrl+N)");
+        var plus=Tool("\uE710","Добавить заметку");
         var pin=Tool("\uE718","Оставить открытой");
         var trash=Tool("\uE74D","Удалить заметку");
         trash.Foreground=Ink("#A2464E");
@@ -301,7 +301,7 @@ partial class Note : Window {
             if(e.Key==Key.Escape && freeDrag) {FinishFree(app,true);e.Handled=true;return;}
             if(e.Key==Key.Escape && sliding) {app.EndMove(true);e.Handled=true;return;}
             if(e.Key==Key.Escape) { if(pinned) toggle(); Keyboard.ClearFocus(); Open(false); e.Handled=true; }
-            if(e.Key==Key.N && Keyboard.Modifiers==ModifierKeys.Control) { app.Add(); e.Handled=true; }
+
         };
         Closing+=delegate(object s,System.ComponentModel.CancelEventArgs e) {
             if(!closing) { e.Cancel=true; Save(); Open(false); }

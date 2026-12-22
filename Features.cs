@@ -84,10 +84,6 @@ partial class App {
     HwndSource source;
     readonly Dictionary<int,Action> actions=new Dictionary<int,Action>();
     readonly List<string> failed=new List<string>();
-    void Bind(char key,Action action,bool shift=false) {
-        if(RegisterHotKey(source.Handle,key,(uint)(0x4003+(shift?4:0)),key)) actions[key]=action;
-        else failed.Add("Ctrl + Alt + "+(shift?"Shift + ":"")+key);
-    }
     bool CheckTransfers(Note n,Note second) {
         var left=notes[2];var right=notes[3];var extra=notes[4];
         MoveTo(left,"Получатель");MoveTo(right,"Получатель");MoveTo(extra,n.Group);
@@ -133,14 +129,20 @@ partial class App {
         var ui=new PanelWindow(this);
         ui.Settings();ui.Show();ui.UpdateLayout();
         Snapshot(ui,"preferences.png");
+        ui.KeySettings();ui.UpdateLayout();Snapshot(ui,"hotkeys.png");
         ui.ShowBin();ui.UpdateLayout();Snapshot(ui,"basket.png");
         ui.Close();
-        var menu=MakeMenu();menu.AtCursor();menu.UpdateLayout();Snapshot(menu,"tray.png");menu.Close();
+
         string restoredText=null;
         var gameTest=new BasketGame(Items,delegate(string path) {restoredText=File.ReadAllText(path);Restore(path);});
         gameTest.Show();gameTest.UpdateLayout();
         ok &= gameTest.Check();
         gameTest.UpdateLayout();gameTest.Preview();gameTest.Close();
+        var beforeGame=Items;
+        var tossTest=new BasketGame(beforeGame,null,null,true);
+        tossTest.Show();tossTest.UpdateLayout();
+        ok &= tossTest.CheckToss() && Items.SequenceEqual(beforeGame);
+        tossTest.Close();
         Defaults();LoadPreferences();
         ok &= Palette==255 && Font==16 && Size==100 && Speed==100 && Items.Length==9;
 
@@ -148,7 +150,7 @@ partial class App {
         if(Environment.GetCommandLineArgs().Contains("--layout-only"))return ok;
         Hotkeys();
         File.WriteAllLines("key-test.log",failed);
-        return ok && failed.Count==0;
+        return ok && TestKeys();
     }
     static void Snapshot(Window ui,string path) {
         var root=(FrameworkElement)ui;
@@ -161,8 +163,7 @@ partial class App {
     void Hotkeys() {
         source=new HwndSource(new HwndSourceParameters("Sticky Kitty.Keys"){ParentWindow=new IntPtr(-3),WindowStyle=0});
         source.AddHook(HandleKey);
-        Bind('H',Toggle); Bind('N',Add); Bind('D',ClearNotes,true);
-        Bind('B',delegate {Panel(true);}); Bind('S',delegate {Panel(false);},true);
+        LoadKeys();
         Exit+=delegate {foreach(var id in actions.Keys) UnregisterHotKey(source.Handle,id); source.Dispose();};
         if(tray!=null && failed.Count>0) tray.ShowBalloonTip(6000,"Сочетания уже заняты",string.Join(", ",failed),System.Windows.Forms.ToolTipIcon.Warning);
     }
