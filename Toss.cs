@@ -148,6 +148,7 @@ partial class BasketGame {
         markers.Visibility=Visibility.Hidden;help.Text="В полёте…";
     }
     void TossFrame(double now,double dt) {
+        if(queuedItems!=null && !charging && !flying && wait<=0)SyncTrash(queuedItems);
         if(wait>0) {
             wait-=dt;
             if(wait<=0) {

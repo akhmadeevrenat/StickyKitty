@@ -70,7 +70,7 @@ partial class App {
         finally { asking=false; Layout(); RefreshBin(); }
     }
     PanelWindow panel;
-    void RefreshBin() {if(panel!=null && panel.Trash) panel.ShowBin();}
+    void RefreshBin() {if(game!=null)game.SyncTrash(Items);if(panel!=null && panel.Trash) panel.ShowBin();}
     void Panel(bool trash) {
         if(panel==null) {
             panel=new PanelWindow(this);
@@ -131,9 +131,19 @@ partial class App {
         Snapshot(ui,"preferences.png");
         ui.EditPet();ui.UpdateLayout();Snapshot(ui,"kitty.png");
         var custom=Kitty.Parse("2|5|#FFFFFF|#DB8E48|#655652");
+        custom.Wear=new[]{1,1,1};custom.Dye=new[]{"#AA91EC","#3D6577","#F18585"};
         ApplyPet(custom,true);Pet=new Kitty();LoadPet();
         ok &= Pet.Code==custom.Code;
+        ui.EditPet(3);ui.UpdateLayout();Snapshot(ui,"accessories.png");
+        var petTest=new DeskPet();
+        petTest.Position(Screens[0].Area);petTest.Show();petTest.UpdateLayout();
+        ok &= !petTest.IsHitTestVisible && !petTest.ShowActivated && petTest.IsVisible;
+        Snapshot(petTest,"desk-pet.png");petTest.Close();
         File.Delete(PetFile);
+        for(int k=0;k<3;k++)for(int j=0;j<Kitty.Styles[k].Length;j++) {
+            var sample=Kitty.Parse(custom.Code);sample.Wear[k]=j;sample.OnDesk=false;
+            ok &= Kitty.Parse(sample.Code).Code==sample.Code && sample.Art(false,true).Width>150;
+        }
         foreach(int breed in Enumerable.Range(0,6))foreach(int pattern in Enumerable.Range(0,6)) {
             var art=new Kitty {Breed=breed,Pattern=pattern};
             ok &= art.Art(false).Width>120 && art.Art(true).Width>60;
@@ -149,6 +159,14 @@ partial class App {
         ok &= gameTest.Check();
         gameTest.UpdateLayout();gameTest.Preview();gameTest.Close();
         var beforeGame=Items;
+        var liveTest=new BasketGame(new string[0],null,Screens[0].Area,false,Screens.Select(d=>d.Area).ToArray());
+        liveTest.Show();ok &= liveTest.CheckLive(beforeGame);
+        game=liveTest;
+        Remove(notes.Single(),true);
+        ok &= Items.Length==10 && liveTest.MatchesTrash(Items);
+        Restore(Items.First());
+        ok &= Items.SequenceEqual(beforeGame) && liveTest.MatchesTrash(Items);
+        game=null;liveTest.Close();
         var tossTest=new BasketGame(beforeGame,null,null,true);
         tossTest.Show();tossTest.UpdateLayout();
         ok &= tossTest.CheckToss() && Items.SequenceEqual(beforeGame);

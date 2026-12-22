@@ -23,12 +23,13 @@ partial class BasketGame {
     void Scoop(double oldX,double oldY) {
         foreach(var w in papers) {
             if(w.State!=Mode.Free || held==w || reading==w)continue;
-            if(w.Y>=Height-35 && Math.Abs(w.X-x-95)<95 && y+156>=Height-45)Catch(w,false);
+            double bottom=Limits(w.X,w.Y,31,30).Bottom;
+            if(w.Y>=bottom-35 && Math.Abs(w.X-x-95)<95 && Math.Abs(y+156-bottom)<=45)Catch(w,false);
             else if(Crosses(w,w.X,w.Y,oldX,oldY))Catch(w,true);
         }
     }
     bool Crosses(Wad w,double prevX,double prevY,double oldX,double oldY) {
-        if(w.Age<.2 || w.VY<=0 || w.Y>=Height-35)return false;
+        if(w.Age<.2 || w.VY<=0 || w.Y>=Limits(w.X,w.Y,31,30).Bottom-35)return false;
         double a=prevY-oldY-22,b=w.Y-y-22;
         if(a>0 || b<0 || b<=a)return false;
         double t=-a/(b-a);
@@ -45,7 +46,7 @@ partial class BasketGame {
         var zoom=new ScaleTransform();
         box.RenderTransform=zoom;
         Panel.SetZIndex(box,20);scene.Children.Add(box);box.Measure(new Size(Width,Height));
-        double center=tossing?this.center:x+95,baseY=y<95?y+177:y-49;
+        double center=tossing?this.center:x+95,baseY=y-Zone(x+95,y+78).Top<95?y+177:y-49;
         Place(box,center-box.DesiredSize.Width/2,baseY);
         var pop=new DoubleAnimation(.58,1,App.Duration(340)){EasingFunction=new BackEase {Amplitude=.65,EasingMode=EasingMode.EaseOut}};
         zoom.BeginAnimation(ScaleTransform.ScaleXProperty,pop);zoom.BeginAnimation(ScaleTransform.ScaleYProperty,pop);

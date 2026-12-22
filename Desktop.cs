@@ -62,7 +62,7 @@ partial class App {
         note.DisplayName="";note.Position=-1;note.SaveStyle();Layout();
         return ok && !note.Floating && note.Width==292 && !AutoUpdates;
     }
-    void RefreshScreens() {Screens=Display.List();Layout();}
+    void RefreshScreens() {Screens=Display.List();Layout();ShowDeskPet();if(game!=null)game.Close();}
     public void PinChanged(Note n) {
         if(n.Floating) {
             n.PinBounds=new Rect(n.Left,n.Top,n.Width,n.Height);
@@ -161,4 +161,3 @@ partial class Note {
     }
 }
 }
-

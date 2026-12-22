@@ -52,7 +52,7 @@ partial class PanelWindow:Window {
         var tabs=new UniformGrid {Columns=4,Margin=new Thickness(0,0,0,9)};
         settings=Btn("Настройки",Settings);bin=Btn("Корзина",ShowBin);
         keysTab=Btn("Клавиши",KeySettings);
-        petTab=Btn("Котик",EditPet);tabs.Children.Add(settings);tabs.Children.Add(petTab);tabs.Children.Add(keysTab);tabs.Children.Add(bin);
+        petTab=Btn("Котик",delegate {EditPet();});tabs.Children.Add(settings);tabs.Children.Add(petTab);tabs.Children.Add(keysTab);tabs.Children.Add(bin);
         DockPanel.SetDock(tabs,Dock.Top);root.Children.Add(tabs);
         var bar=new UniformGrid {Columns=4,Margin=new Thickness(0,7,0,0)};
         bar.Children.Add(Btn("＋ Заметка",delegate {app.Quick(1);}));

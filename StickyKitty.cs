@@ -10,7 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyProduct("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyDescription("Sticky Kitty — заметки на краю экрана")]

@@ -9,17 +9,18 @@ using System.Windows.Controls.Primitives;
 using System.Runtime.InteropServices;
 
 namespace StickyKitty {
-sealed class Kitty {
+sealed partial class Kitty {
     public int Breed,Pattern=1;
     public string[] Fur={"#FFBF70","#FFFAEB","#845044"};
     public static readonly string[] Breeds={"Британец","Скоттиш-фолд","Мейн-кун","Сиамский","Персидский","Сфинкс"};
     public static readonly string[] Patterns={"Сплошной","Биколор","Полоски","Пятна","Колор-пойнт","Триколор"};
-    public string Code {get{return Breed+"|"+Pattern+"|"+string.Join("|",Fur);}}
+    public string Code {get{return Breed+"|"+Pattern+"|"+string.Join("|",Fur)+"|"+Extras;}}
     public static Kitty Parse(string data) {
         var f=data.Trim().Split('|');int a,b;
-        if(f.Length!=5 || !int.TryParse(f[0],out a)||a<0||a>=6||!int.TryParse(f[1],out b)||b<0||b>=6 ||
-            !f.Skip(2).All(v=>v.Length==7 && v[0]=='#' && v.Skip(1).All(Uri.IsHexDigit)))return new Kitty();
-        return new Kitty {Breed=a,Pattern=b,Fur=f.Skip(2).ToArray()};
+        if(f.Length<5 || !int.TryParse(f[0],out a)||a<0||a>=6||!int.TryParse(f[1],out b)||b<0||b>=6 ||
+            !f.Skip(2).Take(3).All(v=>v.Length==7 && v[0]=='#' && v.Skip(1).All(Uri.IsHexDigit)))return new Kitty();
+        var pet=new Kitty {Breed=a,Pattern=b,Fur=f.Skip(2).Take(3).ToArray()};
+        pet.ReadExtras(f);return pet;
     }
     static Brush B(string code) {return PanelWindow.B(code);}
     static Pen Edge(string hex,double width) {
@@ -40,7 +41,7 @@ sealed class Kitty {
         "M12 36 Q12 14 21 15 L33 21 Q40 14 50 19 Q60 14 67 21 L79 15 Q88 14 88 36 Q102 41 93 53 Q100 69 82 72 Q73 85 61 80 Q50 89 39 80 Q27 85 18 72 Q0 69 7 53 Q-2 41 12 36Z",
         "M21 48 Q2 36 5 5 Q21 4 36 27 Q50 24 64 27 Q79 4 95 5 Q98 36 79 48 Q78 68 58 80 Q50 85 42 80 Q22 68 21 48Z"
     };
-    void Head(DrawingContext c) {
+    void Head(DrawingContext c,bool animate) {
         string a=Fur[0],b=Fur[1],d=Fur[2];
         var path=Geometry.Parse(Heads[Breed]);
         c.DrawGeometry(B(a),null,path);c.PushClip(path);
@@ -61,26 +62,30 @@ sealed class Kitty {
         double eye=Breed==4?53:50;
         foreach(int side in new[]{-1,1}) {
             double x=50+side*(Breed==5?14:17);
+            if(animate)c.PushTransform(Blink(x,eye));
             if(Breed==3||Breed==5) {
                 Dot(c,x,eye,7,6,ink);Dot(c,x,eye,5,4,Breed==3?"#89E2FF":"#CFEF93");Dot(c,x,eye,2,4,ink);
             } else Dot(c,x,eye,Breed==4?5.8:4.1,Breed==4?6:5,ink);
             Dot(c,x-1.3,eye-1.8,1.4,1.4,"#FFFFFF");
+            if(animate)c.Pop();
             Dot(c,x+side*5,eye+9,5.5,2.7,"#D9F28C91");
         }
         if(Breed==4)Shape(c,"M44 67 Q50 60 56 67",null,2.8);
         else Shape(c,"M42 62 Q46 69 50 61 Q54 69 58 62",null,2.8);
         Shape(c,"M46 57 Q50 55 54 57 L50 61Z",ink,1);
         if(Breed!=5)Shape(c,"M18 54 L6 51 M18 60 L5 63 M82 54 L94 51 M82 60 L95 63",null,2.5);
+        Dress(c);
     }
-    public DrawingImage Art(bool face) {
+    public DrawingImage Art(bool face,bool animate=false) {
         var drawing=new DrawingGroup();
         using(var c=drawing.Open()) {
-            if(face)Head(c);
+            if(face)Head(c,animate);
             else {
                 string a=Fur[0],b=Fur[1],d=Fur[2];
-                string tail="M138 89 Q201 95 186 36";
-                c.DrawGeometry(null,Edge(ink,19),Geometry.Parse(tail));
-                c.DrawGeometry(null,Edge(Pattern==0?a:Pattern==5?d:b,10),Geometry.Parse(tail));
+                c.DrawRectangle(Brushes.Transparent,null,new Rect(-2,-4,223,122));
+                var tail=Tail(animate);
+                c.DrawGeometry(null,Edge(ink,19),tail);
+                c.DrawGeometry(null,Edge(Pattern==0?a:Pattern==5?d:b,10),tail);
                 var body=Geometry.Parse("M42 94 C47 11 158 13 165 76 Q172 115 114 112 L55 112Z");
                 c.DrawGeometry(B(a),null,body);c.PushClip(body);
                 if(Pattern==2)Shape(c,"M83 28 H100 L103 68Z M106 24 H123 L125 65Z M131 32 L148 36 145 69Z",b);
@@ -88,11 +93,11 @@ sealed class Kitty {
                 if(Pattern==1 || Pattern==4)Dot(c,75,115,49,34,b);
                 c.Pop();c.DrawGeometry(null,Edge(ink,5),body);
                 Shape(c,"M137 84 Q117 76 107 97 Q83 95 89 110 Q104 117 136 110",a,4);
-                c.PushTransform(new TranslateTransform(4,18));Head(c);c.Pop();
+                c.PushTransform(new TranslateTransform(4,18));Head(c,animate);c.Pop();
                 Shape(c,"M25 96 C12 95 9 113 26 113 H40 Q52 108 42 100 M70 100 Q53 98 55 111 Q69 116 82 111 Q90 99 76 97",Pattern==0?a:b,4);
             }
         }
-        var image=new DrawingImage(drawing);image.Freeze();return image;
+        var image=new DrawingImage(drawing);if(!animate)image.Freeze();return image;
     }
 }
 partial class App {
@@ -104,7 +109,8 @@ partial class App {
         if(save)File.WriteAllText(PetFile,kitty.Code);
         Pet=kitty;
         var face=kitty.Art(true);
-        Resources["PetFace"]=face;Resources["PetBody"]=kitty.Art(false);
+        Note.UpdatePictures(kitty);
+        ShowDeskPet();
         var visual=new DrawingVisual();
         using(var ctx=visual.RenderOpen())ctx.DrawImage(face,new Rect(1,4,62,56));
         var bmp=new RenderTargetBitmap(64,64,96,96,PixelFormats.Pbgra32);bmp.Render(visual);
@@ -125,9 +131,30 @@ partial class App {
     void LoadPet() {ApplyPet(File.Exists(PetFile)?Kitty.Parse(File.ReadAllText(PetFile)):new Kitty(),false);}
 }
 partial class Note {
+    // DynamicResource detaches weak Freezable handlers during animation ticks on older WPF.
+    // Share the animated images directly and only retain weak references to their views.
+    static readonly System.Collections.Generic.List<WeakReference<Image>>[] views={
+        new System.Collections.Generic.List<WeakReference<Image>>(),
+        new System.Collections.Generic.List<WeakReference<Image>>()};
+    static readonly DrawingImage[] pictures=new DrawingImage[2];
+    public static void UpdatePictures(Kitty kitty) {
+        for(int i=0;i<2;i++) {
+            pictures[i]=kitty.Art(i==1,true);
+            views[i].RemoveAll(w=>{
+                Image view;
+                if(!w.TryGetTarget(out view))return true;
+                view.Source=pictures[i];return false;
+            });
+        }
+    }
     public static Image Kitten(int pose) {
         var icon=new Image {Width=92,Height=79,IsHitTestVisible=false,Stretch=Stretch.Uniform};
-        icon.SetResourceReference(Image.SourceProperty,pose==2?"PetFace":"PetBody");return icon;
+        int index=pose==2?1:0;
+        icon.Source=pictures[index];
+        var list=views[index];
+        if(list.Count>=64)list.RemoveAll(w=>{Image view;return !w.TryGetTarget(out view);});
+        list.Add(new WeakReference<Image>(icon));
+        return icon;
     }
 }
 }
