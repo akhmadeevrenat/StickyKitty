@@ -16,7 +16,7 @@ partial class Note {
     int cat;
     public string Meta {get{return FileName+".style";}}
     public void SaveStyle() {
-        File.WriteAllLines(Meta,new[]{Serial.ToString(),cat.ToString(),Group,Position.ToString(),Order.ToString(),CustomColor.ToString()});
+        File.WriteAllLines(Meta,new[]{Serial.ToString(),cat.ToString(),Group,Position.ToString(),Order.ToString(),CustomColor.ToString(),GeometryLine()});
     }
     void ReadStyle(int index) {
         Serial=index; cat=random.Next(4);
@@ -25,6 +25,7 @@ partial class Note {
             int a,b;
             if(fields.Length>=3 && int.TryParse(fields[0],out a) && a>=0 && int.TryParse(fields[1],out b) && b>=0 && b<4) {
                 Serial=a; cat=b; Group=fields[2];CustomColor=ReadColor(fields);
+                if(fields.Length>6)ReadGeometry(fields[6]);
                 int pos;
                 if(fields.Length>3 && int.TryParse(fields[3],out pos) && pos>=0 && pos<=100000)Position=pos;
                 int rank;
@@ -93,7 +94,3 @@ partial class Note {
     }
 }
 }
-
-
-
-

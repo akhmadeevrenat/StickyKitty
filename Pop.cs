@@ -93,6 +93,7 @@ partial class App {
         menu.Row("Настройки","Ctrl + Alt + Shift + S",delegate {Panel(false);},"#E8DEF9");
         menu.Row("Корзина  ·  "+Items.Length+" / 10","Ctrl + Alt + B",delegate {Panel(true);});
         menu.Row("Удалить все…","Ctrl + Alt + Shift + D",ClearNotes,"#FFE3E4");
+        menu.Row("Что нового","v"+VersionName,delegate {Pop.Alert(News);});
         menu.Row("Выйти","",delegate {if(notes.All(n=>n.Save()))Shutdown();});
         return menu;
     }
@@ -103,5 +104,3 @@ partial class App {
     }
 }
 }
-
-

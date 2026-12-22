@@ -14,3 +14,4 @@
 *.style
 preferences.ini
 Trash/
+!/Changes.txt

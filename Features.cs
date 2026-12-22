@@ -20,12 +20,13 @@ partial class App {
         if(!File.Exists(SettingsPath)) return;
         var values=File.ReadAllLines(SettingsPath);
         int a,b,c,d;
-        if(values.Length==4 && int.TryParse(values[0],out a) && a>=50 && a<=200 &&
+        if(values.Length>=4 && int.TryParse(values[0],out a) && a>=50 && a<=200 &&
            int.TryParse(values[1],out b) && b>=11 && b<=32 && int.TryParse(values[2],out c) && c>=75 && c<=150 &&
            int.TryParse(values[3],out d) && d>0 && d<=255) {Speed=a;Font=b;Size=c;Palette=d;}
+        if(values.Length>=6) {Monitor=values[4];AutoUpdates=values[5]=="1";}
     }
     public void Apply(int speed,int font,int size,int palette) {
-        File.WriteAllLines(SettingsPath,new[]{speed.ToString(),font.ToString(),size.ToString(),palette.ToString()});
+        File.WriteAllLines(SettingsPath,new[]{speed.ToString(),font.ToString(),size.ToString(),palette.ToString(),Monitor,AutoUpdates?"1":"0"});
         LoadPreferences();
         Layout();
     }
@@ -192,11 +193,3 @@ partial class Note {
     }
 }
 }
-
-
-
-
-
-
-
-

@@ -10,7 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyProduct("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyDescription("Sticky Kitty — заметки на краю экрана")]
@@ -24,13 +24,20 @@ partial class App : Application {
     
     [STAThread]
     static int Main(string[] args) {
+        if(args.Contains("--probe-release"))return Probe();
+        bool updated=args.Length==2 && args[0]=="--updated";
         bool test = args.Contains("--test");
         bool first;
         using(var mutex = new System.Threading.Mutex(true,test ? null : "Local\\StickyTop.Renat.v1",out first)) {
-            if(!first) return 0;
+            if(!first) {
+                if(!updated)return 0;
+                try {if(!mutex.WaitOne(15000))return 1;}catch(System.Threading.AbandonedMutexException){}
+            }
+            if(updated)CleanupUpdate(args[1]);
             var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             try {
                 if(test) app.dir = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
+                app.Testing=test;
                 app.Start(test);
                 return app.Run();
             } catch(Exception e) {
@@ -68,6 +75,7 @@ partial class App : Application {
                 png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
                 using(var output=File.Create("sample.png")) png.Save(output);
                 ok &= notes.Select(x=>x.Tint).Distinct().Count()==3;
+                ok &= TestDesktop();
                 MoveTo(n,"Тест"); MoveTo(notes[1],"Тест");
                 Fold("Тест");
                 ok &= expanded.Contains("Тест") && File.ReadAllLines(n.Meta)[2]=="Тест";
@@ -80,7 +88,7 @@ partial class App : Application {
                 var second=notes[1];
                 double old=n.Home;
                 BeginMove(n,n.Width/2);Track(second.Home+second.Width/2);EndMove(false);
-                ok &= n.Home>old && second.Home<n.Home && File.ReadAllLines(n.Meta).Length==6;
+                ok &= n.Home>old && second.Home<n.Home && File.ReadAllLines(n.Meta).Length==7;
                 var probe=new Note(this,n.FileName,0);
                 ok &= probe.Position==n.Position && probe.Position>=0;
                 probe.DisposeNote();
@@ -122,8 +130,9 @@ partial class App : Application {
             Text="Sticky Kitty — заметки",Visible=true };
         tray.MouseUp+=TrayClick;
         Hotkeys();
+        if(AutoUpdates)Dispatcher.BeginInvoke(new Action(delegate {CheckUpdates(false);}));
         tray.DoubleClick+=delegate { Toggle(); };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=delegate { Dispatcher.BeginInvoke(new Action(Layout)); };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=delegate { Dispatcher.BeginInvoke(new Action(RefreshScreens)); };
         SessionEnding+=delegate { foreach(var n in notes) n.Save(); };
     }
     void Toggle() { if(notes.Count==0) {Panel(true);return;} hidden=!hidden; Layout(); }
@@ -134,10 +143,12 @@ partial class App : Application {
         notes.Add(new Note(this,path,notes.Count==0?0:notes.Max(x=>x.Serial)+1));
     }
     public void Add() {
-        if(notes.Count(x=>x.Group=="")*105+292*Size/100.0>SystemParameters.PrimaryScreenWidth) {
+        var display=UnderMouse();
+        if(notes.Count(x=>!x.Floating && x.Group=="" && ScreenFor(x.DisplayName)==display)*105+292*Size/100.0>display.Area.Width) {
             Pop.Alert("На верхней кромке нет места для ещё одной заметки.","Sticky Kitty"); return;
         }
         try { Create(); } catch(Exception e) { Pop.Alert(e.Message,"Sticky Kitty"); return; }
+        notes.Last().DisplayName=display.Name;notes.Last().SaveStyle();
         hidden=false;
         Layout();
         notes.Last().Edit();
@@ -236,11 +247,9 @@ partial class Note : Window {
         actions.Children.Add(plus); actions.Children.Add(folder); actions.Children.Add(pin); actions.Children.Add(trash);
         plus.Click+=delegate { app.Add(); };
         trash.Click+=delegate { app.Remove(this); };
+        pinButton=pin;SetGrip(root);
         Action toggle=delegate {
-            pinned=!pinned;
-            pin.Content=Symbol(pinned?"\uE77A":"\uE718");
-            pin.ToolTip=pinned?"Открепить":"Оставить открытой";
-            pin.Foreground=Ink(pinned?"#B74714":"#40364A");
+            SetPinned(app,!pinned);
         };
         pin.Click+=delegate { toggle(); };
         Editor=new TextBox {Text=File.ReadAllText(path),Margin=new Thickness(12,50,10,18),Padding=new Thickness(0),
@@ -289,6 +298,7 @@ partial class Note : Window {
         };
         EnableDrag(app,paper,head);
         PreviewKeyDown+=delegate(object s,KeyEventArgs e) {
+            if(e.Key==Key.Escape && freeDrag) {FinishFree(app,true);e.Handled=true;return;}
             if(e.Key==Key.Escape && sliding) {app.EndMove(true);e.Handled=true;return;}
             if(e.Key==Key.Escape) { if(pinned) toggle(); Keyboard.ClearFocus(); Open(false); e.Handled=true; }
             if(e.Key==Key.N && Keyboard.Modifiers==ModifierKeys.Control) { app.Add(); e.Handled=true; }
@@ -309,7 +319,7 @@ partial class Note : Window {
         });
     }
     Border line;
-    public bool Busy {get{return dragging || sliding;}}
+    public bool Busy {get{return dragging || sliding || freeDrag;}}
     bool dragging;
     void EnableDrag(App app,Grid paper,DockPanel head) {
         Point? start=null;
@@ -322,12 +332,13 @@ partial class Note : Window {
         head.Cursor=Cursors.SizeAll;
         grip.ToolTip="Потяните вниз, чтобы оторвать заметку.";
         head.MouseEnter+=delegate {
-            head.ToolTip=app.OpenStack(this)
+            head.ToolTip=pinned?"Переместить закреплённую заметку":app.OpenStack(this)
                 ?"Тяните на другой листок для сортировки или на стопку для переноса. За нижний край можно оторвать заметку."
                 :"Вбок — переместить, вниз — оторвать. Подержите над другой заметкой для объединения.";
         };
         PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
             if(dragging || (!app.ClosedStack(this) && head.IsMouseOver && e.GetPosition(head).X>head.ActualWidth-142 && Slide.Y>-1)) return;
+            if(pinned && (head.IsMouseOver || resizeGrip.IsMouseOver)) {StartFree(e.GetPosition(this));e.Handled=true;return;}
             bundle=app.ClosedStack(this);
             sort=app.OpenStack(this) && head.IsMouseOver;
             if(bundle || head.IsMouseOver || grip.IsMouseOver || Slide.Y< -1 || preview.IsMouseOver) {
@@ -337,17 +348,20 @@ partial class Note : Window {
                 e.Handled=true;
             }
         };
-        LostMouseCapture+=delegate {start=null;if(sliding)app.EndMove(true);};
+        LostMouseCapture+=delegate {if(freeDrag)FinishFree(app,true);start=null;if(sliding)app.EndMove(true);};
         PreviewMouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+            if(freeDrag) {FinishFree(app,false);e.Handled=true;return;}
             if(sliding) {app.EndMove(false);e.Handled=true;return;}
             if(start==null) return;
             start=null; ReleaseMouseCapture(); if(bundle)app.Enter(this);else Edit(); e.Handled=true;
         };
         PreviewMouseMove+=delegate(object sender,MouseEventArgs e) {
+            if(freeDrag) {var p=e.GetPosition(this);FreeMotion(app,new Point(Left+p.X,Top+p.Y));e.Handled=true;return;}
             if(!start.HasValue || e.LeftButton!=MouseButtonState.Pressed)return;
             var pos=e.GetPosition(this);
             double dx=pos.X-start.Value.X,dy=pos.Y-start.Value.Y;
             double cursor=Left+pos.X;
+            if(pinned && dy<38)return;
             if(bundle || sort) {
                 var screenPoint=new Point(cursor,Top+pos.Y);
                 if(!sliding && (Math.Abs(dx)>7 || Math.Abs(dy)>7)) {
@@ -356,10 +370,11 @@ partial class Note : Window {
                 if(sliding)app.MoveStack(screenPoint);
                 e.Handled=true;return;
             }
-            if(!sliding && ((Math.Abs(dx)>10 && Math.Abs(dx)>Math.Abs(dy)) || (dy< -22 && Top>25))) {
+            if(!pinned && !sliding && ((Math.Abs(dx)>10 && Math.Abs(dx)>Math.Abs(dy)) ||
+                (app.Monitor=="*" && (dy< -18 || (Math.Abs(dy)>10 && Keyboard.Modifiers==ModifierKeys.Shift))))) {
                 sliding=true;delay.Stop();Activate();app.BeginMove(this,start.Value.X);
             }
-            if(sliding) {app.Track(cursor);e.Handled=true;return;}
+            if(sliding) {app.Track(cursor,Top+pos.Y);e.Handled=true;return;}
             if(dy<38)return;
             start=null; ReleaseMouseCapture();
             if(!Save()) return;
@@ -440,21 +455,4 @@ partial class Note : Window {
     public void DisposeNote() { closing=true; write.Stop(); StopHover(); dirty=false; Close(); }
 }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

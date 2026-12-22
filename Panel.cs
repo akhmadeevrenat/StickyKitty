@@ -99,15 +99,35 @@ class PanelWindow:Window {
         var speed=Range(controls,"Скорость анимаций",50,200,10,App.Speed," %");
         var font=Range(controls,"Размер шрифта",11,32,1,App.Font," px");
         var size=Range(controls,"Размер наклеек",75,150,5,App.Size," %");
-        var save=Btn("Применить настройки",delegate {app.Apply((int)speed.Value,(int)font.Value,(int)size.Value,mask);Close();});
+        var system=Card();
+        system.Children.Add(T("Экран и запуск",17,true));
+        var displays=new ComboBox {Margin=new Thickness(0,8,0,5),FontSize=14,Padding=new Thickness(7,5,7,5)};
+        displays.Items.Add(new Display {Name="",Label="Основной монитор"});
+        displays.Items.Add(new Display {Name="*",Label="Все мониторы"});
+        displays.SelectedIndex=app.Monitor=="*"?1:0;
+        foreach(var d in app.Screens) {
+            displays.Items.Add(d);if(d.Name==app.Monitor)displays.SelectedItem=d;
+        }
+        system.Children.Add(displays);
+        var startup=new CheckBox {Content="Запускать при входе в Windows",IsChecked=app.StartWithWindows,Margin=new Thickness(0,6,0,5)};
+        var updates=new CheckBox {Content="Проверять обновления при запуске",IsChecked=app.AutoUpdates,Margin=new Thickness(0,5,0,4)};
+        system.Children.Add(startup);system.Children.Add(updates);
+        var save=Btn("Применить настройки",delegate {
+            app.SaveOptions(startup.IsChecked==true,updates.IsChecked==true,((Display)displays.SelectedItem).Name);
+            app.Apply((int)speed.Value,(int)font.Value,(int)size.Value,mask);Close();});
         save.Background=B("#413651");save.Foreground=Brushes.White;var buttons=new UniformGrid {Columns=2};
         save.Content="Применить";buttons.Children.Add(save);
         buttons.Children.Add(Btn("Сбросить настройки",delegate {
-            if(Pop.Ask("Сброс настроек","Вернуть все цвета, шрифт 16 px, размер и скорость 100 %? Заметки и корзина сохранятся.","Сбросить")!=null) {
+            if(Pop.Ask("Сброс настроек","Вернуть исходное оформление и основной экран, отключить автозапуск и автопроверку обновлений? Заметки сохранятся.","Сбросить")!=null) {
                 app.Defaults();Settings();
             }
         }));
         body.Children.Add(buttons);
+        var version=Card();version.Children.Add(T("Sticky Kitty "+App.VersionName,16,true));
+        var tools=new UniformGrid {Columns=2};
+        tools.Children.Add(Btn("Что нового",delegate {Pop.Alert(App.News,"Sticky Kitty");}));
+        tools.Children.Add(Btn("Проверить обновления",delegate {app.CheckUpdates(true);}));
+        version.Children.Add(tools);
         var keys=Card();keys.Children.Add(T("Горячие клавиши",17,true));
         string[] titles={"Скрыть или показать","Создать заметку","Открыть корзину","Настройки","Удалить все…"};
         string[] shortcuts={"H","N","B","Shift + S","Shift + D"};
@@ -156,9 +176,4 @@ class PanelWindow:Window {
     }
 }
 }
-
-
-
-
-
 

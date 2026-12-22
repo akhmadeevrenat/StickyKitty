@@ -37,23 +37,23 @@ partial class App {
     void Ungroup(Note anchor) {
         string name=anchor.Group;
         if(name=="" || !notes.Contains(anchor))return;
-        var group=Members(anchor);
+        var group=notes.Where(n=>n.Group==name).OrderBy(n=>n.Order).ToList();
         expanded.Remove(name);fixedOpen.Remove(name);
-        double range=Math.Max(0,SystemParameters.PrimaryScreenWidth-anchor.Width);
+        double range=Math.Max(0,ScreenFor(anchor.DisplayName).Area.Width-anchor.Width);
         double step=Math.Min(anchor.Width-2,range/Math.Max(1,group.Count-1));
         double span=(group.Count-1)*step;
-        double start=Math.Max(0,Math.Min(range-span,anchor.Home-span/2));
+        double start=Math.Max(0,Math.Min(range-span,anchor.Home-ScreenFor(anchor.DisplayName).Area.Left-span/2));
         for(int i=0;i<group.Count;i++) {
             var n=group[i];
             n.Group="";n.Order=int.MaxValue;
-            PositionAt(n,start+step*i);
+            PositionAt(n,ScreenFor(anchor.DisplayName).Area.Left+start+step*i,ScreenFor(anchor.DisplayName));
         }
         Layout();
     }
     void DeleteGroup(Note anchor,Func<string,bool> confirm) {
         if(asking || anchor.Group=="" || !notes.Contains(anchor) || notes.Any(a=>a.Busy))return;
-        var group=Members(anchor);
         string name=anchor.Group;
+        var group=notes.Where(n=>n.Group==name).OrderBy(n=>n.Order).ToList();
         asking=true;
         try {
             int lost=Math.Max(0,Items.Length+group.Count-10);
@@ -62,7 +62,7 @@ partial class App {
             if(lost>0)prompt+="\n\nСамые старые записи будут удалены безвозвратно ("+lost+").";
             if(group.Count>10)prompt+=" Из этой группы можно будет вернуть только 10 заметок.";
             if(!confirm(prompt))return;
-            if(!group.SequenceEqual(Members(anchor)) || anchor.Group!=name || group.Any(n=>!n.Save()))return;
+            if(!group.SequenceEqual(notes.Where(n=>n.Group==name).OrderBy(n=>n.Order)) || anchor.Group!=name || group.Any(n=>!n.Save()))return;
             foreach(var n in group)Archive(n);
             expanded.Remove(name);fixedOpen.Remove(name);
         } finally {
@@ -74,7 +74,7 @@ partial class App {
         var menu=new Pop(name,338);
         menu.Row("Переименовать группу…","",delegate {RenameDialog(name);},"#E8DEF9");
         menu.Row("Разгруппировать все","",delegate {Ungroup(anchor);},"#FFF0BD");
-        menu.Row("Удалить всю группу…",Members(anchor).Count.ToString(),delegate {
+        menu.Row("Удалить всю группу…",notes.Count(n=>n.Group==name).ToString(),delegate {
             DeleteGroup(anchor,prompt=>Pop.Ask("Удаление группы",prompt,"Удалить группу")!=null);
         },"#FFE3E4");
         return menu;
@@ -111,5 +111,3 @@ partial class App {
     }
 }
 }
-
-

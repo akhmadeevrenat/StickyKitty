@@ -25,22 +25,22 @@ partial class App {
         Layout();
     }
     List<Note> Members(Note n) {
-        return n.Group==""?new List<Note>{n}:notes.Where(a=>a.Group==n.Group).OrderBy(a=>a.Order).ToList();
+        return n.Floating || n.Group==""?new List<Note>{n}:notes.Where(a=>!a.Floating && a.Group==n.Group).OrderBy(a=>a.Order).ToList();
     }
     public void MoveTo(Note n,string group) {
         var member=notes.FirstOrDefault(a=>a!=n && a.Group==group && group!="");
-        if(group!=n.Group) {n.Position=member==null?-1:member.Position;n.Order=int.MaxValue;}
+        if(group!=n.Group) {n.Position=member==null?-1:member.Position;if(member!=null)n.DisplayName=member.DisplayName;n.Order=int.MaxValue;}
         n.Group=group;
         n.SaveStyle();
         Layout();
     }
     public void Enter(Note n) {
         if(groupPopup!=null || arranging || moving!=null || hidden || !notes.Contains(n))return;
-        if(n.Group!="" && expanded.Add(n.Group)) Layout();
+        if(!n.Floating && n.Group!="" && expanded.Add(n.Group)) Layout();
         n.RaisePaper();n.Open(true);
     }
     public void Leave(Note n) {
-        if(groupPopup!=null || moving!=null || !notes.Contains(n) || fixedOpen.Contains(n.Group))return;
+        if(n.Floating || groupPopup!=null || moving!=null || !notes.Contains(n) || fixedOpen.Contains(n.Group))return;
         var members=Members(n);
         if(members.Any(a=>a.KeepOpen))return;
         if(n.Group!="" && expanded.Remove(n.Group)) Layout();
@@ -50,10 +50,13 @@ partial class App {
         if(arranging)return;
         arranging=true;
         try {
-            double screen=SystemParameters.PrimaryScreenWidth,width=292*Size/100.0;
+            foreach(var pin in notes.Where(a=>a.Floating))ArrangePinned(pin);
+            var leaders=notes.Where(n=>!n.Floating).Select(n=>Members(n)[0]).Distinct();
+            foreach(var batch in leaders.GroupBy(n=>ScreenFor(n.DisplayName))) {
+            var area=batch.Key.Area;
+            double screen=area.Width,width=292*Size/100.0;
             double limit=Math.Max(0,screen-width);
-            var row=notes.Select(n=>Members(n)[0]).Distinct().ToList();
-            if(row.Count==0)return;
+            var row=batch.ToList();
             double step=Math.Min(width-2,limit/Math.Max(1,row.Count-1));
             double center=(limit-step*(row.Count-1))/2;
             for(int i=0;i<row.Count;i++) {
@@ -71,7 +74,7 @@ partial class App {
                 var group=Members(first);
                 bool stack=group.Count>1,open=stack && expanded.Contains(first.Group);
                 double height=268*Size/100.0;
-                int rows=Math.Max(1,(int)(SystemParameters.WorkArea.Height/height));
+                int rows=Math.Max(1,(int)(area.Height/height));
                 int cols=(group.Count+rows-1)/rows;
                 double stride=Math.Min(width-3,limit/Math.Max(1,cols-1));
                 double start=Math.Max(0,Math.Min(first.Home,limit-(cols-1)*stride));
@@ -84,6 +87,7 @@ partial class App {
                     double dx=Math.Min(j,3)*4;
                     double left=open?columns[j/rows]:Math.Min(limit,n.Home+dx);
                     double top=open?(j%rows)*(height-3):stack?Math.Min(j,3)*5:0;
+                    left+=area.Left;top+=area.Top;
                     n.Number(notes.IndexOf(n)+1,stack&&!open?group.Count:0);
                     n.Slot=new Point(Math.Round(left),Math.Round(top));
                     n.DockAt(Math.Round(left),Math.Round(top),stack && n.IsVisible,j);
@@ -93,6 +97,8 @@ partial class App {
                         if(!hidden && (open || j==0))n.RaisePaper();
                     } else if(!n.KeepOpen)n.Open(false);
                 }
+            }
+            foreach(var member in row.SelectMany(Members))member.Home+=area.Left;
             }
         } finally {arranging=false;}
     }
@@ -111,7 +117,7 @@ partial class App {
     public void PickStack(Note n,Point grab,bool whole) {
         hoverTimer.Stop();
         hoverTimer.Tick-=MergeHeld;hoverTimer.Tick+=MergeHeld;
-        moving=n;target=null;lastX=double.NaN;
+        dragDisplay=ScreenFor(n.DisplayName);moving=n;target=null;lastX=double.NaN;
         stackDrag=whole?StackDrag.Bundle:StackDrag.Sort;
         dragList=Members(n);
         insertion=dragList.IndexOf(n);
@@ -128,8 +134,8 @@ partial class App {
     void TrackStackTarget(Point cursor) {
         bool bundle=stackDrag==StackDrag.Bundle;
         Note hit=null;
-        if(cursor.Y>=-4 && cursor.Y<=65) {
-            hit=notes.Where(a=>a.Group!=moving.Group && Math.Abs(a.Home+a.Width/2-cursor.X)<a.Width*.48)
+        if(cursor.Y>=dragDisplay.Area.Top-4 && cursor.Y<=dragDisplay.Area.Top+65) {
+            hit=notes.Where(a=>!a.Floating && ScreenFor(a.DisplayName)==dragDisplay && a.Group!=moving.Group && Math.Abs(a.Home+a.Width/2-cursor.X)<a.Width*.48)
                 .OrderBy(a=>Math.Abs(a.Home+a.Width/2-cursor.X)).FirstOrDefault();
             if(hit!=null) {
                 var group=Members(hit);
@@ -160,7 +166,7 @@ partial class App {
             var item=combined[i];
             item.Group=name;
             item.Order=i;
-            PositionAt(item,home);
+            PositionAt(item,home,ScreenFor(destination.DisplayName));
         }
         if(notes.Count(a=>a.Group==origin)<2) {
             expanded.Remove(origin);fixedOpen.Remove(origin);
@@ -169,14 +175,16 @@ partial class App {
     }
     public void MoveStack(Point cursor) {
         var n=moving;
-        double limit=SystemParameters.PrimaryScreenWidth-n.Width;
-        double left=Math.Max(0,Math.Min(limit,cursor.X-offsetX));
+        dragDisplay=At(cursor);
+        var area=dragDisplay.Area;
+        double limit=area.Right-n.Width;
+        double left=Math.Max(area.Left,Math.Min(limit,cursor.X-offsetX));
         TrackStackTarget(cursor);
         if(stackDrag==StackDrag.Bundle) {
-            for(int i=0;i<dragList.Count;i++)dragList[i].Left=Math.Min(limit,left+Math.Min(i,3)*4);
+            for(int i=0;i<dragList.Count;i++)dragList[i].DockAt(Math.Min(limit,left+Math.Min(i,3)*4),area.Top+Math.Min(i,3)*5,false,0);
             return;
         }
-        n.Left=left;n.Top=Math.Max(0,Math.Min(SystemParameters.WorkArea.Bottom-50,cursor.Y-offsetY));
+        n.Left=left;n.Top=Math.Max(area.Top,Math.Min(area.Bottom-50,cursor.Y-offsetY));
         if(target!=null)return;
         int next=-1;
         double best=double.MaxValue;
@@ -186,7 +194,7 @@ partial class App {
             double d=(delta-new Vector(n.Width/2,n.Height/2)).LengthSquared;
             if(d<best) {best=d;next=i;}
         }
-        if(next<0 && cursor.Y>65)next=insertion<0?dragList.IndexOf(n):insertion;
+        if(next<0 && cursor.Y>area.Top+65)next=insertion<0?dragList.IndexOf(n):insertion;
         if(next==insertion)return;
         insertion=next;
         var order=dragList.ToList();
@@ -206,15 +214,15 @@ partial class App {
         }
         if(kind==StackDrag.Bundle) {
             double dest=dragList[0].Left;
-            var other=notes.Where(a=>a.Group!=n.Group && Math.Abs(a.Home-dest)<n.Width*.36)
+            var other=notes.Where(a=>!a.Floating && ScreenFor(a.DisplayName)==dragDisplay && a.Group!=n.Group && Math.Abs(a.Home-dest)<n.Width*.36)
                 .OrderBy(a=>Math.Abs(a.Home-dest)).FirstOrDefault();
             if(other!=null && Math.Abs(dest-n.Home)>Math.Abs(dest-other.Home)) {
                 dest=other.Home;
-                foreach(var a in Members(other))PositionAt(a,n.Home);
+                foreach(var a in Members(other))PositionAt(a,n.Home,ScreenFor(n.DisplayName));
             }
-            foreach(var item in dragList)PositionAt(item,dest);
+            foreach(var item in dragList)PositionAt(item,dest,dragDisplay);
         } else if(insertion<0) {
-            n.Group="";n.Order=int.MaxValue;PositionAt(n,n.Left);
+            n.Group="";n.Order=int.MaxValue;PositionAt(n,n.Left,dragDisplay);
         } else {
             dragList.Remove(n);dragList.Insert(insertion,n);
             for(int i=0;i<dragList.Count;i++) {
@@ -225,13 +233,16 @@ partial class App {
     public void BeginMove(Note n,double offset) {
         moving=n;grabX=offset;target=null;lastX=double.NaN;
         hoverTimer.Tick-=MergeHeld;hoverTimer.Tick+=MergeHeld;
-        n.DockAt(n.Left,0,false,0);n.Open(true);n.RaisePaper();n.Opacity=.88;
+        dragDisplay=ScreenFor(n.DisplayName);n.DockAt(n.Left,dragDisplay.Area.Top,false,0);n.Open(true);n.RaisePaper();n.Opacity=.88;
     }
-    public void Track(double cursor) {
+    public void Track(double cursor,double y=0) {
         if(moving==null)return;
         var n=moving;
-        n.Left=Math.Max(0,Math.Min(SystemParameters.PrimaryScreenWidth-n.Width,cursor-grabX));
-        var find=notes.Where(a=>a!=n && (n.Group=="" || n.Group!=a.Group)
+        dragDisplay=At(new Point(cursor,y));
+        var area=dragDisplay.Area;
+        n.Top=area.Top;
+        n.Left=Math.Max(area.Left,Math.Min(area.Right-n.Width,cursor-grabX));
+        var find=notes.Where(a=>!a.Floating && ScreenFor(a.DisplayName)==dragDisplay && a!=n && (n.Group=="" || n.Group!=a.Group)
             && Math.Abs(a.Home+a.Width/2-cursor)<a.Width*.46)
             .OrderBy(a=>Math.Abs(a.Home+a.Width/2-cursor)).FirstOrDefault();
         if(find==target && Math.Abs(cursor-lastX)<9)return;
@@ -242,8 +253,11 @@ partial class App {
         if(target!=null)hoverTimer.Start();
     }
     void MergeHeld(object sender,EventArgs e) {EndMove(false,true);}
-    void PositionAt(Note n,double left) {
-        double range=Math.Max(1,SystemParameters.PrimaryScreenWidth-n.Width);
+    void PositionAt(Note n,double left,Display display=null) {
+        display=display??ScreenFor(n.DisplayName);
+        n.DisplayName=display.Name;
+        left-=display.Area.Left;
+        double range=Math.Max(1,display.Area.Width-n.Width);
         n.Position=(int)Math.Round(100000*Math.Min(1,Math.Max(0,left/range)));
         n.SaveStyle();
     }
@@ -265,15 +279,15 @@ partial class App {
                         group="Группа "+i;other.Group=group;
                     }
                     n.Group=group;n.Order=int.MaxValue;
-                    foreach(var a in Members(other))PositionAt(a,other.Home);
+                    foreach(var a in Members(other))PositionAt(a,other.Home,dragDisplay);
                     expanded.Remove(group);fixedOpen.Remove(group);
                     foreach(var a in Members(n))a.Open(false);
                 } else {
                     if(Members(n).Count>1)n.Group="";
                     if(other!=null && notes.Contains(other)) {
-                        foreach(var a in Members(other))PositionAt(a,n.Home);
-                        PositionAt(n,other.Home);
-                    } else PositionAt(n,n.Left);
+                        foreach(var a in Members(other))PositionAt(a,n.Home,ScreenFor(n.DisplayName));
+                        PositionAt(n,other.Home,dragDisplay);
+                    } else PositionAt(n,n.Left,dragDisplay);
                 }
             }
         } catch(Exception ex) {Pop.Alert(ex.Message);}
@@ -362,8 +376,4 @@ partial class Note {
     }
 }
 }
-
-
-
-
 
