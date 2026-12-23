@@ -58,7 +58,7 @@ partial class BasketGame {
             contents.Children.Remove(w.View);scene.Children.Remove(w.View);papers.Remove(w);
         }
         foreach(var file in files)if(!papers.Any(p=>p.File==file))AddFile(file);
-        awakeUntil=clock.Elapsed.TotalSeconds+3;
+        WakeFor(3);
         if(tossing) {
             if(papers.Count==0)for(int i=0;i<5;i++)MakePaper(i,i,null);
             foreach(var w in papers){w.View.Visibility=Visibility.Hidden;w.View.IsHitTestVisible=false;}

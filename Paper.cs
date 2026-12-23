@@ -14,14 +14,19 @@ partial class Note {
     public string Group="";
     public Color Tint;
     int cat;
+    Image kitten;
     public string Meta {get{return FileName+".style";}}
+    string[] savedStyle;
     public void SaveStyle() {
-        File.WriteAllLines(Meta,new[]{Serial.ToString(),cat.ToString(),Group,Position.ToString(),Order.ToString(),CustomColor.ToString(),GeometryLine()});
+        var fields=new[]{Serial.ToString(),cat.ToString(),Group,Position.ToString(),Order.ToString(),CustomColor.ToString(),GeometryLine()};
+        if(savedStyle!=null && fields.SequenceEqual(savedStyle))return;
+        File.WriteAllLines(Meta,fields);
+        savedStyle=fields;
     }
     void ReadStyle(int index) {
         Serial=index; cat=random.Next(4);
         if(File.Exists(Meta)) {
-            var fields=File.ReadAllLines(Meta);
+            var fields=savedStyle=File.ReadAllLines(Meta);
             int a,b;
             if(fields.Length>=3 && int.TryParse(fields[0],out a) && a>=0 && int.TryParse(fields[1],out b) && b>=0 && b<4) {
                 Serial=a; cat=b; Group=fields[2];CustomColor=ReadColor(fields);
@@ -59,7 +64,7 @@ partial class Note {
             Margin=new Thickness(1,0,1,3),IsHitTestVisible=false};
         if(Serial%2!=0) fold.LayoutTransform=new ScaleTransform(-1,1);
         paper.Children.Add(fold);
-        var kitten=Kitten(cat);kitten.Opacity=.32;
+        kitten=Kitten(cat);kitten.Opacity=.32;kitten.Visibility=Visibility.Hidden;
         kitten.HorizontalAlignment=Serial%3==2?HorizontalAlignment.Left:HorizontalAlignment.Right;
         kitten.VerticalAlignment=VerticalAlignment.Bottom;
         kitten.Margin=new Thickness(19,0,19,34);

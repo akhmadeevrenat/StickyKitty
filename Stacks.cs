@@ -22,7 +22,7 @@ partial class App {
     public void Fold(string group) {
         if(fixedOpen.Remove(group))expanded.Remove(group);
         else {fixedOpen.Add(group);expanded.Add(group);}
-        Layout();
+        LayoutGroup(group);
     }
     List<Note> Members(Note n) {
         return n.Floating || n.Group==""?new List<Note>{n}:notes.Where(a=>!a.Floating && a.Group==n.Group).OrderBy(a=>a.Order).ToList();
@@ -36,71 +36,94 @@ partial class App {
     }
     public void Enter(Note n) {
         if(groupPopup!=null || arranging || moving!=null || hidden || !notes.Contains(n))return;
-        if(!n.Floating && n.Group!="" && expanded.Add(n.Group)) Layout();
+        if(!n.Floating && n.Group!="" && expanded.Add(n.Group)) LayoutGroup(n.Group);
         n.RaisePaper();n.Open(true);
     }
     public void Leave(Note n) {
         if(n.Floating || groupPopup!=null || moving!=null || !notes.Contains(n) || fixedOpen.Contains(n.Group))return;
-        var members=Members(n);
-        if(members.Any(a=>a.KeepOpen))return;
-        if(n.Group!="" && expanded.Remove(n.Group)) Layout();
+        if(n.KeepOpen || (n.Group!="" && notes.Any(a=>!a.Floating && a.Group==n.Group && a.KeepOpen)))return;
+        if(n.Group!="" && expanded.Remove(n.Group)) LayoutGroup(n.Group);
         else n.Open(false);
+    }
+    // Expanding a stack changes its rows, not the anchors of the other notes.
+    void LayoutGroup(string name) {
+        if(arranging)return;
+        var group=notes.Where(n=>!n.Floating && n.Group==name).OrderBy(n=>n.Order).ToList();
+        if(group.Count==0)return;
+        arranging=true;
+        try {ArrangeGroup(group,ScreenFor(group[0].DisplayName).Area);}
+        finally {arranging=false;}
     }
     void Layout() {
         if(arranging)return;
         arranging=true;
         try {
-            foreach(var pin in notes.Where(a=>a.Floating))ArrangePinned(pin);
-            var leaders=notes.Where(n=>!n.Floating).Select(n=>Members(n)[0]).Distinct();
-            foreach(var batch in leaders.GroupBy(n=>ScreenFor(n.DisplayName))) {
-            var area=batch.Key.Area;
-            double screen=area.Width,width=292*Size/100.0;
-            double limit=Math.Max(0,screen-width);
-            var row=batch.ToList();
-            double step=Math.Min(width-2,limit/Math.Max(1,row.Count-1));
-            double center=(limit-step*(row.Count-1))/2;
-            for(int i=0;i<row.Count;i++) {
-                var n=row[i];
-                n.Home=n.Position<0?center+step*i:limit*n.Position/100000.0;
+            for(int i=0;i<notes.Count;i++) {
+                var n=notes[i];
+                n.StyleNote();
+                if(n.Floating)ArrangePinned(n);
+                else if(n.Group=="")n.Number(i+1,0);
             }
-            row=row.OrderBy(n=>n.Home).ToList();
-            double gap=Math.Min(step,width*.52);
-            for(int i=1;i<row.Count;i++)row[i].Home=Math.Max(row[i].Home,row[i-1].Home+gap);
-            double bound=limit;
-            for(int i=row.Count-1;i>=0;i--) {
-                row[i].Home=Math.Max(0,Math.Min(bound,row[i].Home));bound=row[i].Home-gap;
-            }
-            foreach(var first in row) {
-                var group=Members(first);
-                bool stack=group.Count>1,open=stack && expanded.Contains(first.Group);
-                double height=268*Size/100.0;
-                int rows=Math.Max(1,(int)(area.Height/height));
-                int cols=(group.Count+rows-1)/rows;
-                double stride=Math.Min(width-3,limit/Math.Max(1,cols-1));
-                double start=Math.Max(0,Math.Min(first.Home,limit-(cols-1)*stride));
-                // Keep the first column anchored under the pointer.
-                var columns=Enumerable.Range(0,cols).Select(k=>start+k*stride).OrderBy(v=>Math.Abs(v-first.Home)).ToArray();
-                for(int j=group.Count-1;j>=0;j--) {
-                    var n=group[j];
-                    n.Home=first.Home;
-                    n.StyleNote();
-                    double dx=Math.Min(j,3)*4;
-                    double left=open?columns[j/rows]:Math.Min(limit,n.Home+dx);
-                    double top=open?(j%rows)*(height-3):stack?Math.Min(j,3)*5:0;
-                    left+=area.Left;top+=area.Top;
-                    n.Number(notes.IndexOf(n)+1,stack&&!open?group.Count:0);
-                    n.Slot=new Point(Math.Round(left),Math.Round(top));
-                    n.DockAt(Math.Round(left),Math.Round(top),stack && n.IsVisible,j);
-                    if(hidden)n.Hide();else if(!n.IsVisible)n.Show();
-                    if(stack) {
-                        n.Open(open);
-                        if(!hidden && (open || j==0))n.RaisePaper();
-                    } else if(!n.KeepOpen)n.Open(false);
+            var groups=notes.Where(n=>!n.Floating)
+                .GroupBy(n=>n.Group==""?(object)n:n.Group)
+                .Select(g=>g.OrderBy(n=>n.Order).ToList());
+            foreach(var batch in groups.GroupBy(g=>ScreenFor(g[0].DisplayName))) {
+                var area=batch.Key.Area;
+                double width=292*Size/100.0,limit=Math.Max(0,area.Width-width);
+                var row=batch.ToList();
+                double step=Math.Min(width-2,limit/Math.Max(1,row.Count-1));
+                double center=(limit-step*(row.Count-1))/2;
+                for(int i=0;i<row.Count;i++) {
+                    var n=row[i][0];
+                    n.Home=n.Position<0?center+step*i:limit*n.Position/100000.0;
                 }
-            }
-            foreach(var member in row.SelectMany(Members))member.Home+=area.Left;
+                row=row.OrderBy(g=>g[0].Home).ToList();
+                double gap=Math.Min(step,width*.52);
+                for(int i=1;i<row.Count;i++)row[i][0].Home=Math.Max(row[i][0].Home,row[i-1][0].Home+gap);
+                double bound=limit;
+                for(int i=row.Count-1;i>=0;i--) {
+                    var n=row[i][0];
+                    n.Home=Math.Max(0,Math.Min(bound,n.Home));bound=n.Home-gap;
+                    n.Home+=area.Left;
+                }
+                foreach(var group in row)ArrangeGroup(group,area);
             }
         } finally {arranging=false;}
+    }
+    const int StackLayers=4,AnimatedStackLimit=6;
+    void ArrangeGroup(List<Note> group,Rect area) {
+        var first=group[0];
+        bool stack=group.Count>1,open=stack && expanded.Contains(first.Group);
+        double width=first.Width,height=first.Height;
+        double right=Math.Max(area.Left,area.Right-width);
+        int rows=Math.Max(1,(int)(area.Height/height));
+        double[] columns=null;
+        if(open) {
+            int cols=(group.Count+rows-1)/rows;
+            double stride=Math.Min(width-3,(right-area.Left)/Math.Max(1,cols-1));
+            double start=Math.Max(area.Left,Math.Min(first.Home,right-(cols-1)*stride));
+            columns=Enumerable.Range(0,cols).Select(k=>start+k*stride).OrderBy(v=>Math.Abs(v-first.Home)).ToArray();
+        }
+        for(int j=group.Count-1;j>=0;j--) {
+            var n=group[j];
+            n.Home=first.Home;
+            n.StackSize=group.Count;
+            n.StackLeader=j==0;
+            if(n.Group!="")n.Number(0,stack&&!open?group.Count:0);
+            // All deeper layers would occupy the same pixels as the fourth.
+            int layer=Math.Min(j,StackLayers-1);
+            double x=open?columns[j/rows]:Math.Min(right,n.Home+layer*4);
+            double y=area.Top+(open?(j%rows)*(height-3):layer*5);
+            n.Slot=new Point(Math.Round(x),Math.Round(y));
+            bool visible=!hidden && (open || j<StackLayers);
+            bool animate=visible && n.IsVisible && group.Count<=AnimatedStackLimit;
+            if(!visible && n.IsVisible)n.Hide();
+            if(visible)n.DockAt(n.Slot.X,n.Slot.Y,stack && animate,j);
+            if(stack)n.Open(open,animate);
+            else if(!n.KeepOpen)n.Open(false);
+            if(visible && !n.IsVisible)n.Show();
+            if(visible && stack && (open || j==0))n.RaisePaper();
+        }
     }
     enum StackDrag { None, Bundle, Sort }
     StackDrag stackDrag;
@@ -109,10 +132,10 @@ partial class App {
     double offsetX,offsetY;
     int insertion;
     public bool ClosedStack(Note n) {
-        return n.Group!="" && !expanded.Contains(n.Group) && Members(n).Count>1;
+        return !n.Floating && n.StackSize>1 && !expanded.Contains(n.Group);
     }
     public bool OpenStack(Note n) {
-        return expanded.Contains(n.Group) && Members(n).Count>1;
+        return !n.Floating && n.StackSize>1 && expanded.Contains(n.Group);
     }
     public void PickStack(Note n,Point grab,bool whole) {
         hoverTimer.Stop();
@@ -123,7 +146,7 @@ partial class App {
         insertion=dragList.IndexOf(n);
         slots=dragList.Select(a=>a.Slot).ToArray();
         offsetX=grab.X+(whole?n.Left-n.Home:0);offsetY=grab.Y;
-        for(int i=dragList.Count-1;i>=0;i--) {
+        for(int i=(whole?Math.Min(StackLayers,dragList.Count):dragList.Count)-1;i>=0;i--) {
             var item=dragList[i];
             item.StopHover();
             item.DockAt(slots[i].X,slots[i].Y,false,0);
@@ -131,17 +154,23 @@ partial class App {
         }
         if(!whole) {n.RaisePaper();n.Opacity=.83;n.SortHint(insertion+1,dragList.Count);}
     }
+    Note TargetAt(double x,double radius) {
+        double best=double.MaxValue;
+        Note hit=null;
+        foreach(var n in notes) {
+            if(n==moving || n.Floating || !n.StackLeader || (moving.Group!="" && moving.Group==n.Group))continue;
+            double distance=Math.Abs(n.Home+n.Width/2-x);
+            if(distance>=best || distance>=n.Width*radius || ScreenFor(n.DisplayName)!=dragDisplay)continue;
+            best=distance;hit=n;
+        }
+        return hit;
+    }
     void TrackStackTarget(Point cursor) {
         bool bundle=stackDrag==StackDrag.Bundle;
         Note hit=null;
         if(cursor.Y>=dragDisplay.Area.Top-4 && cursor.Y<=dragDisplay.Area.Top+65) {
-            hit=notes.Where(a=>!a.Floating && ScreenFor(a.DisplayName)==dragDisplay && a.Group!=moving.Group && Math.Abs(a.Home+a.Width/2-cursor.X)<a.Width*.48)
-                .OrderBy(a=>Math.Abs(a.Home+a.Width/2-cursor.X)).FirstOrDefault();
-            if(hit!=null) {
-                var group=Members(hit);
-                if(hit.Group=="" || (bundle && group.Count<2))hit=null;
-                else hit=group[0];
-            }
+            hit=TargetAt(cursor.X,.48);
+            if(hit!=null && (hit.Group=="" || (bundle && hit.StackSize<2)))hit=null;
         }
         if(hit==target && (!bundle || hit==null || Math.Abs(cursor.X-lastX)<10))return;
         hoverTimer.Stop();
@@ -181,7 +210,12 @@ partial class App {
         double left=Math.Max(area.Left,Math.Min(limit,cursor.X-offsetX));
         TrackStackTarget(cursor);
         if(stackDrag==StackDrag.Bundle) {
-            for(int i=0;i<dragList.Count;i++)dragList[i].DockAt(Math.Min(limit,left+Math.Min(i,3)*4),area.Top+Math.Min(i,3)*5,false,0);
+            // PickStack has already stopped all window animations.
+            for(int i=0;i<Math.Min(StackLayers,dragList.Count);i++) {
+                var layer=dragList[i];
+                layer.Left=Math.Min(limit,left+i*4);
+                if(layer.Top!=area.Top+i*5)layer.Top=area.Top+i*5;
+            }
             return;
         }
         n.Left=left;n.Top=Math.Max(area.Top,Math.Min(area.Bottom-50,cursor.Y-offsetY));
@@ -200,7 +234,7 @@ partial class App {
         var order=dragList.ToList();
         order.Remove(n);
         order.Insert(next<0?dragList.IndexOf(n):next,n);
-        for(int i=0;i<order.Count;i++)if(order[i]!=n)order[i].DockAt(slots[i].X,slots[i].Y,true,0);
+        for(int i=0;i<order.Count;i++)if(order[i]!=n)order[i].DockAt(slots[i].X,slots[i].Y,order.Count<=AnimatedStackLimit,0);
         n.SortHint(next+1,dragList.Count);
     }
     void FinishStack(Note n,bool cancel,Note destination,bool merge) {
@@ -242,10 +276,8 @@ partial class App {
         var area=dragDisplay.Area;
         n.Top=area.Top;
         n.Left=Math.Max(area.Left,Math.Min(area.Right-n.Width,cursor-grabX));
-        var find=notes.Where(a=>!a.Floating && ScreenFor(a.DisplayName)==dragDisplay && a!=n && (n.Group=="" || n.Group!=a.Group)
-            && Math.Abs(a.Home+a.Width/2-cursor)<a.Width*.46)
-            .OrderBy(a=>Math.Abs(a.Home+a.Width/2-cursor)).FirstOrDefault();
-        if(find==target && Math.Abs(cursor-lastX)<9)return;
+        var find=TargetAt(cursor,.46);
+        if(find==target && !double.IsNaN(lastX) && (find==null || Math.Abs(cursor-lastX)<9))return;
         lastX=cursor;
         hoverTimer.Stop();
         target=find;
@@ -297,9 +329,11 @@ partial class App {
     }
 }
 partial class Note {
+    public bool StackLeader;
+    public int StackSize;
     public int Position=-1,Order=int.MaxValue;
     public Point Slot;
-    readonly DispatcherTimer hoverOpen=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(390)};
+    readonly DispatcherTimer hoverOpen=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(240)};
     public void StopHover() {hoverOpen.Stop();delay.Stop();}
     Border dropHint;
     public void ClearDropHint() {
@@ -362,15 +396,16 @@ partial class Note {
         }
         moveTip.Child=hint;
     }
-    public void StopMove(){sliding=false;MoveHint(false);}
-    public void Recheck(){delay.Stop();delay.Start();}
+    public void StopMove(){sliding=false;if(moveTip!=null)moveTip.Visibility=Visibility.Hidden;}
+    public void Recheck(){if(IsVisible && opened){delay.Stop();delay.Start();}}
     public void DockAt(double x,double y,bool animate,int index) {
         double oldX=Left,oldY=Top;
+        if(oldX==x && oldY==y && !HasAnimatedProperties)return;
         BeginAnimation(LeftProperty,null);BeginAnimation(TopProperty,null);
         Left=x;Top=y;
         if(!animate || double.IsNaN(oldX) || double.IsNaN(oldY))return;
         var ease=new CubicEase {EasingMode=EasingMode.EaseOut};
-        var duration=App.Duration(245+Math.Min(6,index)*27);
+        var duration=App.Duration(180+Math.Min(5,index)*15);
         if(Math.Abs(oldX-x)>1)BeginAnimation(LeftProperty,new DoubleAnimation(oldX,x,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
         if(Math.Abs(oldY-y)>1)BeginAnimation(TopProperty,new DoubleAnimation(oldY,y,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
     }

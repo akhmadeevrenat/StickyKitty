@@ -13,6 +13,12 @@ class Display {
     public Rect Area;
     public bool Primary;
     public override string ToString() {return Label;}
+    public static Display Nearest(Display[] screens,Point p) {
+        return screens.OrderBy(s=>{
+            var r=s.Area;
+            return (p-new Point(Math.Max(r.Left,Math.Min(r.Right,p.X)),Math.Max(r.Top,Math.Min(r.Bottom,p.Y)))).LengthSquared;
+        }).First();
+    }
     public static Display[] List() {
         var ratio=SystemParameters.PrimaryScreenWidth/Forms.Screen.PrimaryScreen.Bounds.Width;
         return Forms.Screen.AllScreens.OrderByDescending(s=>s.Primary).Select(s=>{
@@ -28,14 +34,13 @@ partial class App {
     public bool AutoUpdates;
     public Display[] Screens=Display.List();
     public Display ScreenFor(string name) {
-        return Screens.FirstOrDefault(s=>s.Name==(Monitor=="*"?name:Monitor))??Screens[0];
+        string selected=Monitor=="*"?name:Monitor;
+        foreach(var screen in Screens)if(screen.Name==selected)return screen;
+        return Screens[0];
     }
     public Display At(Point p) {
         if(Monitor!="*")return ScreenFor("");
-        return Screens.OrderBy(s=>{
-            var r=s.Area;
-            return (p-new Point(Math.Max(r.Left,Math.Min(r.Right,p.X)),Math.Max(r.Top,Math.Min(r.Bottom,p.Y)))).LengthSquared;
-        }).First();
+        return Display.Nearest(Screens,p);
     }
     Display UnderMouse() {return ScreenFor(Forms.Screen.FromPoint(Forms.Cursor.Position).DeviceName);}
     Display dragDisplay;
@@ -76,7 +81,6 @@ partial class App {
         if(n.Floating)n.RaisePaper();else Enter(n);
     }
     void ArrangePinned(Note n) {
-        n.StyleNote();
         n.Number(notes.IndexOf(n)+1,0);
         n.PlacePin(ScreenFor(n.PinDisplay).Area,n.PinBounds);
         n.Open(true);

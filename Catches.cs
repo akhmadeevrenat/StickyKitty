@@ -14,7 +14,7 @@ partial class BasketGame {
         contents.Children.Add(w.View);
         w.State=Mode.Inside;w.X=Math.Max(38,Math.Min(152,w.X-x));w.Y=25;
         w.VX=Clamp(w.VX*.19,95);w.VY=160;w.Spin=0;w.Age=0;
-        awakeUntil=clock.Elapsed.TotalSeconds+3;
+        WakeFor(3);
         if(!airborne)return;
         combo=comboLeft>0?combo+1:1;
         comboLeft=2.5;

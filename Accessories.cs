@@ -3,11 +3,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Interop;
-using System.Runtime.InteropServices;
-using Forms=System.Windows.Forms;
 namespace StickyKitty {
 sealed partial class Kitty {
     public int[] Wear={0,0,0};
@@ -88,60 +83,32 @@ sealed partial class Kitty {
                 Dot(c,50,85,3,3,"#FFFDF9");break;
         }
     }
-    static KeyTime AtTime(double seconds) {return KeyTime.FromTimeSpan(TimeSpan.FromSeconds(seconds));}
-    static ScaleTransform Blink(double x,double y) {
-        var scale=new ScaleTransform(1,1,x,y);
-        var frames=new DoubleAnimationUsingKeyFrames {RepeatBehavior=RepeatBehavior.Forever};
-        foreach(double t in new[]{0,3.1,3.19,3.25,3.36,8.4,8.48,8.56,8.65,8.89,8.98,9.04,9.15,12.3}) {
-            bool shut=(t>3.1 && t<3.36)||(t>8.4 && t<8.65)||(t>8.89 && t<9.15);
-            frames.KeyFrames.Add(new LinearDoubleKeyFrame(shut?.16:1,AtTime(t)));
+    // Only animate the eyes and tail during a short gesture. Between gestures
+    // there are no active animation clocks or per-frame drawing updates.
+    public sealed class IdleMotion {
+        public readonly ScaleTransform Eyes=new ScaleTransform();
+        public readonly BezierSegment Tip=new BezierSegment(new Point(178,96),new Point(197,74),new Point(186,36),true);
+        int gestures;
+        public void Play() {
+            if(++gestures%3!=0) {
+                Eyes.BeginAnimation(ScaleTransform.ScaleYProperty,App.Motion(0,1,90,.12,155,.12,260,1));
+                return;
+            }
+            var wave=new PointAnimationUsingKeyFrames();
+            int i=0;
+            foreach(int dx in new[]{0,-24,21,-12,0}) {
+                var time=KeyTime.FromTimeSpan(App.Duration(i++*320));
+                wave.KeyFrames.Add(new SplinePointKeyFrame(new Point(186+dx,36+Math.Abs(dx)*.42),time,new KeySpline(.36,0,.64,1)));
+            }
+            Tip.BeginAnimation(BezierSegment.Point3Property,wave);
         }
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,frames);
-        return scale;
     }
-    static Geometry Tail(bool animate) {
-        var tip=new BezierSegment(new Point(178,96),new Point(197,74),new Point(186,36),true);
+    static Geometry Tail(IdleMotion motion) {
         var path=new PathGeometry();
         var figure=new PathFigure {StartPoint=new Point(138,89),IsFilled=false};
-        figure.Segments.Add(tip);path.Figures.Add(figure);
-        if(animate) {
-            var wave=new PointAnimationUsingKeyFrames {RepeatBehavior=RepeatBehavior.Forever};
-            double[] times={0,1.4,1.85,2.35,2.8,3.3,3.75,7.6,8.15,8.7,9.3,11};
-            double[] shift={0,0,-24,21,-17,14,0,0,17,-24,0,0};
-            for(int i=0;i<times.Length;i++)wave.KeyFrames.Add(new SplinePointKeyFrame(
-                new Point(186+shift[i],36+Math.Abs(shift[i])*.42),AtTime(times[i]),new KeySpline(.36,0,.64,1)));
-            tip.BeginAnimation(BezierSegment.Point3Property,wave);
-        }
+        figure.Segments.Add(motion==null?new BezierSegment(new Point(178,96),new Point(197,74),new Point(186,36),true):motion.Tip);
+        path.Figures.Add(figure);
         return path;
-    }
-}
-sealed class DeskPet:Window {
-    [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr h,int index);
-    [DllImport("user32.dll")]static extern int SetWindowLong(IntPtr h,int index,int value);
-    public DeskPet() {
-        WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
-        Background=Brushes.Transparent;ShowInTaskbar=false;ShowActivated=false;Topmost=true;
-        IsHitTestVisible=false;Width=162;Height=100;
-        var image=Note.Kitten(1);image.Width=Width;image.Height=Height;
-        image.VerticalAlignment=VerticalAlignment.Bottom;
-        Content=image;
-        SourceInitialized+=delegate {
-            var h=new WindowInteropHelper(this).Handle;
-            SetWindowLong(h,-20,GetWindowLong(h,-20)|0x20|0x08000000|0x80);
-        };
-    }
-    public void Position(Rect area) {
-        Left=area.Right-Width-18;Top=area.Bottom-Height+1;
-    }
-}
-partial class App {
-    DeskPet deskPet;
-    void ShowDeskPet() {
-        if(Testing || tray==null)return;
-        if(!Pet.OnDesk) {if(deskPet!=null)deskPet.Hide();return;}
-        if(deskPet==null)deskPet=new DeskPet();
-        deskPet.Position(Screens[0].Area);
-        if(!deskPet.IsVisible)deskPet.Show();
     }
 }
 }

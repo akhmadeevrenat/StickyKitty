@@ -10,10 +10,10 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Sticky Kitty")]
 [assembly: System.Reflection.AssemblyProduct("Sticky Kitty")]
-[assembly: System.Reflection.AssemblyDescription("Sticky Kitty — заметки на краю экрана")]
+[assembly: System.Reflection.AssemblyDescription("Sticky Kitty — цветные заметки и котик на рабочем столе Windows")]
 
 namespace StickyKitty {
 partial class App : Application {
@@ -47,7 +47,7 @@ partial class App : Application {
             } finally { if(app.tray!=null) app.tray.Dispose();if(app.petIcon!=null)app.petIcon.Dispose(); }
         }
     }
-    static void WaitForLayout(int ms) {
+    internal static void WaitForLayout(int ms) {
         var frame=new DispatcherFrame();
         var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(ms)};
         timer.Tick+=delegate {timer.Stop();frame.Continue=false;};
@@ -115,8 +115,8 @@ partial class App : Application {
                 ok &= CheckNoteMenu();
                 n.Open(false);
                 var ghost=new LoosePaper(n.Editor.Text,n.Tint);
-                ghost.Finish(true,new Point(),delegate { Shutdown(ok?0:2); });
                 ok &= TestFeatures();
+                ghost.Finish(true,new Point(),delegate { Shutdown(ok?0:2); });
                 foreach(var item in notes) { File.Delete(item.FileName); File.Delete(item.Meta); }
                 foreach(var path in Directory.GetFiles(Bin)) File.Delete(path);
                 Directory.Delete(Bin);
@@ -411,28 +411,43 @@ partial class Note : Window {
     }
     int stackCount;
     public void Number(int i,int count) {
+        string title=Group==""?"№ "+i.ToString("00"):Group+(count>0?"  ×"+count:"");
+        if(stackCount==count && number.Text==title)return;
         stackCount=count;
         preview.ToolTip=count>1?"Тяните вбок для перемещения. Подержите над другой стопкой, чтобы объединить.":null;
         preview.Cursor=count>1?Cursors.SizeWE:Cursors.Hand;
-        number.Text=Group==""?"№ "+i.ToString("00"):Group+(count>0?"  ×"+count:"");
+        number.Text=title;
         Refresh();
     }
     void Refresh() {
-        string line=Editor.Text.TrimStart().Split(new[]{'\r','\n'},2)[0];
+        string text=Editor.Text;
+        int start=0;
+        while(start<text.Length && char.IsWhiteSpace(text[start]))start++;
+        int end=start;
+        while(end<text.Length && text[end]!='\r' && text[end]!='\n')end++;
+        string line=text.Substring(start,end-start);
         preview.Text=stackCount>0?"▤  "+Group+"   ×"+stackCount:Group!=""?Group+"  ·  "+(line.Length==0?"Заметка":line):line.Length==0?"Заметка "+number.Text:line;
-        placeholder.Visibility=Editor.Text.Length==0?Visibility.Visible:Visibility.Hidden;
+        placeholder.Visibility=text.Length==0?Visibility.Visible:Visibility.Hidden;
     }
-    public void Open(bool show) {
+    public void Open(bool show,bool animate=true) {
         if(opened==show) return;
         opened=show;
+        kitten.Visibility=show?Visibility.Visible:Visibility.Hidden;
         line.Visibility=show?Visibility.Visible:Visibility.Hidden;
         Editor.Opacity=show?1:0;
         placeholder.Opacity=show ? .62 : 0;
+        preview.IsHitTestVisible=!show;
+        if(!animate) {
+            Slide.BeginAnimation(TranslateTransform.YProperty,null);
+            preview.BeginAnimation(OpacityProperty,null);
+            Slide.Y=show?0:-226;
+            preview.Opacity=show?0:1;
+            return;
+        }
         var anim=new DoubleAnimation(show?0:-226,App.Duration(show?260:215));
         anim.EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut};
         Slide.BeginAnimation(TranslateTransform.YProperty,anim);
         preview.BeginAnimation(OpacityProperty,new DoubleAnimation(show?0:1,App.Duration(130)));
-        preview.IsHitTestVisible=!show;
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);

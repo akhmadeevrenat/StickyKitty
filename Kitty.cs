@@ -41,7 +41,8 @@ sealed partial class Kitty {
         "M12 36 Q12 14 21 15 L33 21 Q40 14 50 19 Q60 14 67 21 L79 15 Q88 14 88 36 Q102 41 93 53 Q100 69 82 72 Q73 85 61 80 Q50 89 39 80 Q27 85 18 72 Q0 69 7 53 Q-2 41 12 36Z",
         "M21 48 Q2 36 5 5 Q21 4 36 27 Q50 24 64 27 Q79 4 95 5 Q98 36 79 48 Q78 68 58 80 Q50 85 42 80 Q22 68 21 48Z"
     };
-    void Head(DrawingContext c,bool animate) {
+    public enum Mood { Idle, Purr, Hop, Wink, Surprise, Sleep }
+    void Head(DrawingContext c,IdleMotion motion,Mood mood) {
         string a=Fur[0],b=Fur[1],d=Fur[2];
         var path=Geometry.Parse(Heads[Breed]);
         c.DrawGeometry(B(a),null,path);c.PushClip(path);
@@ -62,42 +63,65 @@ sealed partial class Kitty {
         double eye=Breed==4?53:50;
         foreach(int side in new[]{-1,1}) {
             double x=50+side*(Breed==5?14:17);
-            if(animate)c.PushTransform(Blink(x,eye));
-            if(Breed==3||Breed==5) {
-                Dot(c,x,eye,7,6,ink);Dot(c,x,eye,5,4,Breed==3?"#89E2FF":"#CFEF93");Dot(c,x,eye,2,4,ink);
-            } else Dot(c,x,eye,Breed==4?5.8:4.1,Breed==4?6:5,ink);
-            Dot(c,x-1.3,eye-1.8,1.4,1.4,"#FFFFFF");
-            if(animate)c.Pop();
+            if(mood==Mood.Sleep || mood==Mood.Purr || (mood==Mood.Wink && side<0)) {
+                c.PushTransform(new TranslateTransform(x,eye));
+                Shape(c,mood==Mood.Sleep?"M-6 0 Q0 6 6 0":"M-6 2 Q0 -6 6 2",null,3.6);c.Pop();
+            } else {
+                if(motion!=null){motion.Eyes.CenterY=eye;c.PushTransform(motion.Eyes);}
+                if(mood==Mood.Surprise) {
+                    Dot(c,x,eye,7,8,ink);Dot(c,x+2,eye+3,1.6,1.6,"#FFFFFF");
+                } else if(Breed==3||Breed==5) {
+                    Dot(c,x,eye,7,6,ink);Dot(c,x,eye,5,4,Breed==3?"#89E2FF":"#CFEF93");Dot(c,x,eye,2,4,ink);
+                } else Dot(c,x,eye,Breed==4?5.8:4.1,Breed==4?6:5,ink);
+                Dot(c,x-1.3,eye-1.8,1.4,1.4,"#FFFFFF");
+                if(motion!=null)c.Pop();
+            }
             Dot(c,x+side*5,eye+9,5.5,2.7,"#D9F28C91");
         }
-        if(Breed==4)Shape(c,"M44 67 Q50 60 56 67",null,2.8);
+        if(mood==Mood.Hop)Shape(c,"M43 62 Q50 65 57 62 Q50 80 43 62Z","#F77B91",2.6);
+        else if(mood==Mood.Surprise)Dot(c,50,67,3.6,4.3,ink);
+        else if(Breed==4 && mood==Mood.Idle)Shape(c,"M44 67 Q50 60 56 67",null,2.8);
         else Shape(c,"M42 62 Q46 69 50 61 Q54 69 58 62",null,2.8);
         Shape(c,"M46 57 Q50 55 54 57 L50 61Z",ink,1);
         if(Breed!=5)Shape(c,"M18 54 L6 51 M18 60 L5 63 M82 54 L94 51 M82 60 L95 63",null,2.5);
         Dress(c);
     }
-    public DrawingImage Art(bool face,bool animate=false) {
+    static void Accent(DrawingContext c,Mood mood) {
+        switch(mood) {
+            case Mood.Sleep:
+                Shape(c,"M105 12 H118 L109 23 H119 V27 H102 V23 L111 16 H105Z M130 -2 H148 V3 L136 16 H148 V21 H128 V16 L140 3 H130Z","#C5B7FF",2);break;
+            case Mood.Purr:
+                Shape(c,"M118 24 C87 6 110 -6 118 6 C126 -6 149 6 118 24Z","#FF6586",2.8);
+                Shape(c,"M140 24 C126 15 136 10 140 15 C144 10 154 15 140 24Z","#FFA5B5",2);break;
+            case Mood.Hop:
+                Shape(c,"M113 17 V2 L134 -1 V15 H130 V6 L117 8 V17Z","#AD98FF",2.4);
+                c.DrawEllipse(B("#AD98FF"),Edge(ink,2.4),new Point(110,18),7,5);
+                c.DrawEllipse(B("#AD98FF"),Edge(ink,2.4),new Point(127,16),7,5);break;
+            case Mood.Wink:
+                Shape(c,"M115 -2 Q117 10 128 11 Q117 13 115 24 Q112 13 102 11 Q112 9 115 -2Z M138 9 L141 15 147 18 141 21 138 27 135 21 129 18 135 15Z","#FFDF62",2.5);break;
+            case Mood.Surprise:
+                Shape(c,"M112 0 Q118 -3 124 0 L121 13 H115Z","#FF9455",2.5);
+                c.DrawEllipse(B("#FF9455"),Edge(ink,2.5),new Point(118,20),3.6,3.6);break;
+        }
+    }
+    public DrawingImage Art(bool face,IdleMotion motion=null,Mood mood=Mood.Idle) {
         var drawing=new DrawingGroup();
         using(var c=drawing.Open()) {
-            if(face)Head(c,animate);
+            if(face)Head(c,motion,mood);
             else {
                 string a=Fur[0],b=Fur[1],d=Fur[2];
                 c.DrawRectangle(Brushes.Transparent,null,new Rect(-2,-4,223,122));
-                var tail=Tail(animate);
+                var tail=mood==Mood.Sleep?Geometry.Parse("M147 92 C189 121 213 92 195 81 Q187 77 183 85"):Tail(motion);
                 c.DrawGeometry(null,Edge(ink,19),tail);
                 c.DrawGeometry(null,Edge(Pattern==0?a:Pattern==5?d:b,10),tail);
-                var body=Geometry.Parse("M42 94 C47 11 158 13 165 76 Q172 115 114 112 L55 112Z");
-                c.DrawGeometry(B(a),null,body);c.PushClip(body);
-                if(Pattern==2)Shape(c,"M83 28 H100 L103 68Z M106 24 H123 L125 65Z M131 32 L148 36 145 69Z",b);
-                if(Pattern==3 || Pattern==5){Dot(c,102,48,25,26,b);Dot(c,149,76,19,23,Pattern==5?d:b);}
-                if(Pattern==1 || Pattern==4)Dot(c,75,115,49,34,b);
-                c.Pop();c.DrawGeometry(null,Edge(ink,5),body);
+                Body(c);
                 Shape(c,"M137 84 Q117 76 107 97 Q83 95 89 110 Q104 117 136 110",a,4);
-                c.PushTransform(new TranslateTransform(4,18));Head(c,animate);c.Pop();
+                c.PushTransform(new TranslateTransform(4,18));Head(c,motion,mood);c.Pop();
+                Accent(c,mood);
                 Shape(c,"M25 96 C12 95 9 113 26 113 H40 Q52 108 42 100 M70 100 Q53 98 55 111 Q69 116 82 111 Q90 99 76 97",Pattern==0?a:b,4);
             }
         }
-        var image=new DrawingImage(drawing);if(!animate)image.Freeze();return image;
+        var image=new DrawingImage(drawing);if(motion==null)image.Freeze();return image;
     }
 }
 partial class App {
@@ -137,9 +161,14 @@ partial class Note {
         new System.Collections.Generic.List<WeakReference<Image>>(),
         new System.Collections.Generic.List<WeakReference<Image>>()};
     static readonly DrawingImage[] pictures=new DrawingImage[2];
+    static readonly System.Windows.Threading.DispatcherTimer gestures=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(5)};
+    static Kitty.IdleMotion motion;
+    static int visiblePictures;
+    static Note() {gestures.Tick+=delegate {motion.Play();};}
     public static void UpdatePictures(Kitty kitty) {
+        motion=new Kitty.IdleMotion();
         for(int i=0;i<2;i++) {
-            pictures[i]=kitty.Art(i==1,true);
+            pictures[i]=kitty.Art(i==1,motion);
             views[i].RemoveAll(w=>{
                 Image view;
                 if(!w.TryGetTarget(out view))return true;
@@ -151,6 +180,11 @@ partial class Note {
         var icon=new Image {Width=92,Height=79,IsHitTestVisible=false,Stretch=Stretch.Uniform};
         int index=pose==2?1:0;
         icon.Source=pictures[index];
+        icon.IsVisibleChanged+=delegate {
+            visiblePictures+=icon.IsVisible?1:-1;
+            if(visiblePictures==1 && icon.IsVisible)gestures.Start();
+            if(visiblePictures==0)gestures.Stop();
+        };
         var list=views[index];
         if(list.Count>=64)list.RemoveAll(w=>{Image view;return !w.TryGetTarget(out view);});
         list.Add(new WeakReference<Image>(icon));

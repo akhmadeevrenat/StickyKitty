@@ -85,6 +85,7 @@ partial class BasketGame {
         Place(basket,x,y);
     }
     void Ready() {
+        if(queuedItems!=null)ResumeFrames();
         if(ball!=null) {ball.View.Visibility=Visibility.Hidden;ball.View.IsHitTestVisible=false;}
         ball=papers[attempts%papers.Count];
         if(contents.Children.Contains(ball.View)) {
@@ -145,6 +146,7 @@ partial class BasketGame {
         charging=false;
         if(depth<.23){Ready();return;}
         attempts++;flying=true;elapsed=0;ball.View.IsHitTestVisible=false;
+        ResumeFrames();
         markers.Visibility=Visibility.Hidden;help.Text="В полёте…";
     }
     void TossFrame(double now,double dt) {
@@ -189,7 +191,7 @@ partial class BasketGame {
         png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.TransformedBitmap(bmp,new ScaleTransform(980/Width,980/Width))));
         using(var output=System.IO.File.Create("toss.png"))png.Save(output);
         Release();TossFrame(0,.5);
-        if(!flying || ball.Scale.ScaleX>=2.45)return false;
+        if(!rendering || !flying || ball.Scale.ScaleX>=2.45)return false;
         TossFrame(0,.95);
         bool hit=hits==1 && attempts==1 && streak==1;
         Ready();Aim(origin+new Vector(0,reach*.2));Release();TossFrame(0,1.5);

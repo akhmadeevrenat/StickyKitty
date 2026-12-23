@@ -6,12 +6,19 @@ using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Controls;
 
 namespace StickyKitty {
 partial class App {
     public static int Speed=100, Font=16, Size=100, Palette=255;
     public static TimeSpan Duration(double ms) {return TimeSpan.FromMilliseconds(ms*100/Speed);}
+    public static DoubleAnimationUsingKeyFrames Motion(params double[] values) {
+        var a=new DoubleAnimationUsingKeyFrames();
+        for(int i=0;i<values.Length;i+=2)
+            a.KeyFrames.Add(new SplineDoubleKeyFrame(values[i+1],KeyTime.FromTimeSpan(Duration(values[i])),new KeySpline(.32,.08,.63,.99)));
+        return a;
+    }
     string SettingsPath {get{return Path.Combine(dir,"preferences.ini");}}
     string Bin {get{return Path.Combine(dir,"Trash");}}
     public string[] Items {get{return Directory.GetFiles(Bin,"*.txt").OrderByDescending(x=>x).ToArray();}}
@@ -118,6 +125,13 @@ partial class App {
         Palette=255;LoadPreferences();
         bool ok=Palette==2 && notes.All(n=>n.Tint==notes[0].Tint && n.Width==365 && Math.Abs(n.Editor.FontSize*1.25-21)<.01);
         while(notes.Count<12) Create();
+        foreach(var item in notes)item.Group="Большая группа";
+        Layout();
+        ok &= notes.Count(n=>n.IsVisible)==StackLayers;
+        Fold("Большая группа");
+        ok &= notes.All(n=>n.IsVisible && n.Slide.Y==0);
+        Fold("Большая группа");
+        ok &= notes.Count(n=>n.IsVisible)==StackLayers && notes.All(n=>n.Slide.Y< -220);
         int count=0;
         foreach(var note in notes.ToArray()) {
             note.Editor.Text="Запись "+(++count);
@@ -135,14 +149,19 @@ partial class App {
         ApplyPet(custom,true);Pet=new Kitty();LoadPet();
         ok &= Pet.Code==custom.Code;
         ui.EditPet(3);ui.UpdateLayout();Snapshot(ui,"accessories.png");
-        var petTest=new DeskPet();
-        petTest.Position(Screens[0].Area);petTest.Show();petTest.UpdateLayout();
-        ok &= !petTest.IsHitTestVisible && !petTest.ShowActivated && petTest.IsVisible;
-        Snapshot(petTest,"desk-pet.png");petTest.Close();
+        ok &= ui.CheckAccessories();
+        ApplyPet(custom,true);
+        var petTest=new DeskPet(PetPositionFile);
+        petTest.Position(Pet,Screens);petTest.Show();petTest.UpdateLayout();
+        ok &= petTest.IsHitTestVisible && !petTest.ShowActivated && petTest.IsVisible;
+        Snapshot(petTest,"desk-pet.png");
+        ok &= petTest.Check();
+        File.Delete(PetPositionFile);
+        petTest.Close();
         File.Delete(PetFile);
         for(int k=0;k<3;k++)for(int j=0;j<Kitty.Styles[k].Length;j++) {
             var sample=Kitty.Parse(custom.Code);sample.Wear[k]=j;sample.OnDesk=false;
-            ok &= Kitty.Parse(sample.Code).Code==sample.Code && sample.Art(false,true).Width>150;
+            ok &= Kitty.Parse(sample.Code).Code==sample.Code && sample.Art(false).Width>150;
         }
         foreach(int breed in Enumerable.Range(0,6))foreach(int pattern in Enumerable.Range(0,6)) {
             var art=new Kitty {Breed=breed,Pattern=pattern};
@@ -180,7 +199,7 @@ partial class App {
         File.WriteAllLines("key-test.log",failed);
         return ok && TestKeys();
     }
-    static void Snapshot(Window ui,string path) {
+    internal static void Snapshot(Window ui,string path) {
         var root=(FrameworkElement)ui;
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
         bitmap.Render(root);
@@ -206,15 +225,22 @@ partial class App {
 }
 partial class Note {
     System.Windows.Shapes.Path surface;
+    int appliedSize,appliedPalette;
     public void StyleNote() {
-        Tint=PaperColor(Serial,CustomColor);
-        surface.Fill=Paint(Tint);
+        if(appliedPalette!=App.Palette) {
+            appliedPalette=App.Palette;
+            var color=PaperColor(Serial,CustomColor);
+            if(color!=Tint){Tint=color;surface.Fill=Paint(Tint);}
+        }
+        if(Floating){appliedSize=0;return;}
         double factor=App.Size/100.0;
+        Editor.FontSize=App.Font/factor;
+        if(appliedSize==App.Size)return;
+        appliedSize=App.Size;
         var root=(Grid)Content;
         root.Width=292; root.Height=268;
         root.LayoutTransform=new ScaleTransform(factor,factor);
         Width=292*factor; Height=268*factor;
-        Editor.FontSize=App.Font/factor;
     }
     public static Color SelectedColor(int serial) {
         int[] selected=Enumerable.Range(0,colors.Length).Where(i=>(App.Palette & (1<<i))!=0).ToArray();

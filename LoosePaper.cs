@@ -77,12 +77,6 @@ sealed class LoosePaper : Window {
             return ball;
         }
     }
-    static DoubleAnimationUsingKeyFrames Motion(params double[] values) {
-        var a=new DoubleAnimationUsingKeyFrames();
-        for(int i=0;i<values.Length;i+=2)
-            a.KeyFrames.Add(new SplineDoubleKeyFrame(values[i+1],KeyTime.FromTimeSpan(App.Duration(values[i])),new KeySpline(.32,.08,.63,.99)));
-        return a;
-    }
     void Crush() {
         var wad=new Image {Source=Crumpled(),Width=181,Height=168,RenderTransformOrigin=new Point(.5,.5),
             Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=11,ShadowDepth=6,Opacity=.37}};
@@ -93,7 +87,7 @@ sealed class LoosePaper : Window {
         var transforms=new TransformGroup();
         transforms.Children.Add(squeeze); transforms.Children.Add(spin); transforms.Children.Add(fall);
         wad.RenderTransform=transforms;
-        sheet.BeginAnimation(OpacityProperty,Motion(0,1,120,1,265,0));
+        sheet.BeginAnimation(OpacityProperty,App.Motion(0,1,120,1,265,0));
         Animate(scale,ScaleTransform.ScaleXProperty,.32,310);
         Animate(scale,ScaleTransform.ScaleYProperty,.46,295);
         Animate(turn,RotateTransform.AngleProperty,-35,300);
@@ -112,11 +106,11 @@ sealed class LoosePaper : Window {
             seg.BeginAnimation(LineSegment.PointProperty,new PointAnimation(end,App.Duration(220+r.Next(80))));
         }
         sheet.Clip=cut;
-        wad.BeginAnimation(OpacityProperty,Motion(0,0,80,0,225,1,615,1,785,0));
-        squeeze.BeginAnimation(ScaleTransform.ScaleXProperty,Motion(0,1.18,215,.86,340,.55,450,.65,565,.59,785,.39));
-        squeeze.BeginAnimation(ScaleTransform.ScaleYProperty,Motion(0,1.02,215,.73,340,.61,450,.59,565,.56,785,.36));
-        spin.BeginAnimation(RotateTransform.AngleProperty,Motion(0,-30,365,26,550,14,785,91));
-        fall.BeginAnimation(TranslateTransform.YProperty,Motion(0,0,370,-11,565,2,795,115));
+        wad.BeginAnimation(OpacityProperty,App.Motion(0,0,80,0,225,1,615,1,785,0));
+        squeeze.BeginAnimation(ScaleTransform.ScaleXProperty,App.Motion(0,1.18,215,.86,340,.55,450,.65,565,.59,785,.39));
+        squeeze.BeginAnimation(ScaleTransform.ScaleYProperty,App.Motion(0,1.02,215,.73,340,.61,450,.59,565,.56,785,.36));
+        spin.BeginAnimation(RotateTransform.AngleProperty,App.Motion(0,-30,365,26,550,14,785,91));
+        fall.BeginAnimation(TranslateTransform.YProperty,App.Motion(0,0,370,-11,565,2,795,115));
     }
     public void Finish(bool remove,Point home,Action done) {
         badge.Visibility=Visibility.Hidden;
